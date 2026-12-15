@@ -4,6 +4,9 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
+.gradle/
+android/**/build/
+*.apk
 
 # Trips and backups: they hold people's photos, documents and bookings
 *.wayshelf

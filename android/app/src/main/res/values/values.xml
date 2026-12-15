@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Wayshelf</string>
+    <color name="navy">#0B2D4A</color>
+    <color name="paper">#F5F8FA</color>
+    <style name="Wayshelf" parent="@android:style/Theme.Translucent.NoTitleBar" />
+</resources>

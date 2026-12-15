@@ -9,6 +9,7 @@ combined with it:
 | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 1.4.4 | `app/vendor/qrcode.js` | MIT: `licenses/qrcode-generator-MIT.txt` |
 | [Montserrat](https://github.com/JulietaUla/Montserrat) (Latin) | `app/fonts/Montserrat-latin.woff2` | SIL Open Font License 1.1: `licenses/Montserrat-OFL.txt` |
 | [Open Sans](https://github.com/googlefonts/opensans) (Latin) | `app/fonts/OpenSans-latin.woff2` | SIL Open Font License 1.1: `licenses/OpenSans-OFL.txt` |
+| [Android Browser Helper](https://github.com/GoogleChrome/android-browser-helper) 2.8.0, with AndroidX and Kotlin libraries | in the Android app (`Wayshelf.apk`), not in this source | Apache License 2.0: `licenses/Apache-2.0.txt` |
 | [Natural Earth](https://www.naturalearthdata.com) 1:50m countries | `app/world.json` | Public domain |
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) map, © its contributors | in the screenshot `docs/img/screen-map.jpg` | ODbL (data), CC BY-SA 2.0 (map picture) |
 | [Wikidata](https://www.wikidata.org) (World Heritage sites) | `app/heritage.json` | CC0 |

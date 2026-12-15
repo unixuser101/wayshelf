@@ -1,0 +1,48 @@
+plugins { id 'com.android.application' }
+
+def host = providers.gradleProperty('wayshelf.host').get()
+def path = providers.gradleProperty('wayshelf.path').get()
+def appId = providers.gradleProperty('wayshelf.id').get()
+
+// The signing key is never kept with the code: WAYSHELF_SIGNING names a file that says where it is
+// (storeFile, storePassword, keyAlias, keyPassword). Without it the app is built unsigned.
+def signing = new Properties()
+def signingFile = System.getenv('WAYSHELF_SIGNING')
+if (signingFile) new File(signingFile).withInputStream { signing.load(it) }
+
+android {
+    namespace = 'uk.co.agelessexplorer.wayshelf'
+    compileSdk = 36
+    defaultConfig {
+        applicationId = appId
+        minSdk = 24                  // Android 7
+        targetSdk = 36
+        versionCode = 1            // raise by one for every APK given out, or phones refuse the update
+        versionName = '1.0'
+        manifestPlaceholders = [host: host, path: path]
+        resValue 'string', 'start_url', "https://${host}${path}"
+        // The app's half of the proof that app and website belong together; the website's is assetlinks.json
+        resValue 'string', 'asset_statements', "[{\\\"relation\\\":[\\\"delegate_permission/common.handle_all_urls\\\"],\\\"target\\\":{\\\"namespace\\\":\\\"web\\\",\\\"site\\\":\\\"https://${host}\\\"}}]"
+    }
+    buildFeatures { resValues = true }
+    signingConfigs {
+        if (signingFile) release {
+            storeFile = new File(signing.storeFile)
+            storePassword = signing.storePassword
+            keyAlias = signing.keyAlias
+            keyPassword = signing.keyPassword
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            if (signingFile) signingConfig = signingConfigs.release
+        }
+    }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    dependenciesInfo { includeInApk = false }
+}
+
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0' }

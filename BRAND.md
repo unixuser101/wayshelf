@@ -4,7 +4,7 @@ Wayshelf's code is free software under the GNU AGPL v3 (see `LICENSE`). **Its na
 All rights in them are reserved:
 
 - the name **Wayshelf**, and the wordmark;
-- the **symbol**, an open book whose pages are a landscape: every image in `app/icons/`, and the drawing of it (`SHAPES`) in
+- the **symbol**, an open book whose pages are a landscape: every image in `app/icons/` and the app icons in `android/`, and the drawing of it (`SHAPES`) in
   `make_icons.py`. The screenshots in `docs/img/` show them too.
 
 **You may, without asking:**
