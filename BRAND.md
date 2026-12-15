@@ -1,0 +1,25 @@
+# The Wayshelf name and symbol
+
+Wayshelf's code is free software under the GNU AGPL v3 (see `LICENSE`). **Its name and symbol are not part of that licence.**
+All rights in them are reserved:
+
+- the name **Wayshelf**, and the wordmark;
+- the **symbol**, an open book whose pages are a landscape: every image in `app/icons/`, and the drawing of it (`SHAPES`) in
+  `make_icons.py`.
+
+**You may, without asking:**
+
+- keep them in an unmodified copy of Wayshelf that you run or pass on;
+- keep them while you change the code for your own use, or to offer a change back to this project;
+- say truthfully that your version is based on Wayshelf.
+
+**Please do not**, without written permission:
+
+- offer a changed version to other people under the name Wayshelf, or with the symbol or one easily mistaken for it;
+- use the name or the symbol for another product or service, or in a way that suggests we made or approve of yours.
+
+To publish a version of your own, give it another name and put your own images in `app/icons/` (same file names and sizes).
+The name is in `app/index.html`, `app/manifest.json`, `app/app.js` and the pages in `help/`. The `.wayshelf` file ending and the
+format names in `FORMAT.md` may stay, so that everyone's books keep opening.
+
+This takes nothing away from your rights to the code under the AGPL.

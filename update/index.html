@@ -1,0 +1,63 @@
+<!doctype html>
+<!-- Brings a phone onto the newest Wayshelf when an older version cannot take it by itself, and shows what it found (the
+     browser, every offline copy and its version) so a stuck phone can be understood from a screenshot. It sits outside
+     the app's folder so the app's offline copy never answers for it. It only refreshes the app itself: trips, photos
+     and memories are in the phone's own storage and are not touched. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Update Wayshelf</title>
+<style>
+  body { margin: 0; font: 17px/1.5 system-ui, sans-serif; background: #faf7f2; color: #2b2b2b; }
+  main { max-width: 30rem; margin: 0 auto; padding: 24px 16px; }
+  h1 { margin-top: 0; }
+  a.go { display: inline-block; margin-top: 12px; padding: 12px 22px; border-radius: 24px; background: #2f5d50; color: #fff; text-decoration: none; }
+  pre { white-space: pre-wrap; word-break: break-all; font-size: 13px; background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 10px; }
+</style></head>
+<body><main><h1>Updating Wayshelf</h1><p id="say">One moment…</p><pre id="seen"></pre></main>
+<script>
+(function () {
+  var say = function (t) { document.getElementById('say').innerHTML = t; };
+  var seen = document.getElementById('seen'), note = function (t) { seen.textContent += t + '\n'; };
+  var APP = '/wayshelf/';
+  var ua = navigator.userAgent, browser = /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /EdgA/.test(ua) ? 'Edge'
+    : /Firefox/.test(ua) ? 'Firefox' : /OPR|Opera/.test(ua) ? 'Opera' : /Chrome/.test(ua) ? 'Chrome' : 'another browser';
+  note('Browser: ' + browser);
+  var ver = function (text) { var m = /BUILD = '([^']+)'/.exec(text || ''); return m ? m[1] : '?'; };
+  var before = function () {
+    var regs = navigator.serviceWorker ? navigator.serviceWorker.getRegistrations() : Promise.resolve([]);
+    return regs.then(function (rs) {
+      rs.forEach(function (r) {
+        ['active', 'waiting', 'installing'].forEach(function (k) { if (r[k]) note('Offline helper (' + k + '): ' + r[k].scriptURL.replace(location.origin, '')); });
+      });
+      if (!rs.length) note('Offline helper: none');
+      return caches.keys();
+    }).then(function (ks) {
+      return Promise.all(ks.map(function (k) {
+        return caches.open(k).then(function (c) { return c.keys(); }).then(function (reqs) {
+          var js = reqs.filter(function (q) { return /\/app\.js/.test(q.url); })[0];
+          return js ? caches.match(js, { cacheName: k }).then(function (r) { return r ? r.text() : ''; }).then(function (t) { note('Offline copy ' + k + ': app version ' + ver(t)); })
+                    : note('Offline copy ' + k);
+        });
+      }));
+    }).catch(function (e) { note('Could not look: ' + e); });
+  };
+  var reset = function () {
+    // the browser's own copies of the app's files, so nothing old is picked up again
+    var files = ['', 'index.html', 'app.css', 'app.js', 'sw.js', 'manifest.json'];
+    return Promise.all(files.map(function (f) { return fetch(APP + f, { cache: 'reload' }).catch(function () {}); }))
+      .then(function () { return navigator.serviceWorker ? navigator.serviceWorker.getRegistrations() : []; })
+      .then(function (rs) { return Promise.all(rs.filter(function (r) { return r.scope.indexOf('/wayshelf') > -1; }).map(function (r) { return r.unregister(); })); })
+      .then(function () { return caches.keys(); })
+      .then(function (ks) { return Promise.all(ks.filter(function (k) { return k.indexOf('wayshelf') === 0; }).map(function (k) { return caches.delete(k); })); });
+  };
+  var newest = function () {
+    return fetch(APP + 'index.html?fresh=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); })
+      .then(function (t) { var m = /app\.js\?v=([\w.-]+)/.exec(t); return m ? m[1] : '?'; });
+  };
+  note('— found on this phone —');
+  before().then(reset).then(newest).then(function (v) {
+    note('— cleared; the newest Wayshelf is ' + v + ' —');
+    say('Done in ' + browser + '. Your books are all still there.<br>Now open Wayshelf from its icon and look at More, About: the version should be <b>' + v + '</b>.'
+      + '<br><a class="go" href="' + APP + '#/more">Open Wayshelf here</a>');
+  }).catch(function () { say('That did not work: please check you have signal and open this page again.'); });
+})();
+</script></body></html>

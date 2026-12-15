@@ -1,0 +1,7 @@
+# Wayshelf: the pages, the offline helper and the manifest are always checked with the website (the CDN and phones
+# must never keep an old one); app.js and app.css are asked for with their version in the address, so they can be kept.
+<IfModule mod_headers.c>
+  <FilesMatch "(\.html|\.json|^sw\.js)$">
+    Header set Cache-Control "no-cache, must-revalidate"
+  </FilesMatch>
+</IfModule>

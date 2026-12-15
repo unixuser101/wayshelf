@@ -1,0 +1,30 @@
+# Built copies
+dist/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Trips and backups: they hold people's photos, documents and bookings
+*.wayshelf
+_wayshelf_shares/
+_wayshelf_books/
+
+# Secrets and signing keys
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+secrets*
+
+# Editors and systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
