@@ -10,6 +10,7 @@ combined with it:
 | [Montserrat](https://github.com/JulietaUla/Montserrat) (Latin) | `app/fonts/Montserrat-latin.woff2` | SIL Open Font License 1.1: `licenses/Montserrat-OFL.txt` |
 | [Open Sans](https://github.com/googlefonts/opensans) (Latin) | `app/fonts/OpenSans-latin.woff2` | SIL Open Font License 1.1: `licenses/OpenSans-OFL.txt` |
 | [Natural Earth](https://www.naturalearthdata.com) 1:50m countries | `app/world.json` | Public domain |
+| [OpenStreetMap](https://www.openstreetmap.org/copyright) map, © its contributors | in the screenshot `docs/img/screen-map.jpg` | ODbL (data), CC BY-SA 2.0 (map picture) |
 | [Wikidata](https://www.wikidata.org) (World Heritage sites) | `app/heritage.json` | CC0 |
 
 While it runs, the app also asks these services, each with its own terms for anyone who hosts Wayshelf for many people:

@@ -1,14 +1,57 @@
 # Wayshelf
 
-Your life's library, on your phone. Every holiday and every celebration is a book on a shelf: the trips you are planning,
-the one you are on, and the ones you remember, beside births, weddings, birthdays and the people you miss.
+**Turn life's journeys into a personal library.**
 
-- **Trips and memories**: day by day plans, bookings, a travel diary, photos, voice notes, maps, local time and weather.
-- **A traveller's passport**: a stamp for every country, badges, World Heritage sites and the Wayshelf World List.
-- **Sharing**: books sent by link, or made together with family and friends, locked on the phone before they leave it.
-- **No account**: trips, photos and documents stay on the phone. It works with no signal.
+Every holiday and every celebration becomes a book on your shelf: the trips you plan and remember, and life's moments, from
+births and weddings to birthdays, graduations and those you hold dear. Open a book and it is all there, even with no signal.
+
+Wayshelf runs on Android and iPhone, from the browser. There is no account and no password: your books stay on your phone.
+
+<p align="center">
+  <img src="docs/img/screen-passport.jpg" width="19%" alt="The cover of a traveller's passport, with its badges">
+  <img src="docs/img/screen-world.jpg" width="19%" alt="The passport's world map, with the countries visited coloured in">
+  <img src="docs/img/screen-badges.jpg" width="19%" alt="Badges, and the titles on the way to World 100">
+  <img src="docs/img/screen-life.jpg" width="19%" alt="Life's moments on their own shelves">
+  <img src="docs/img/screen-map.jpg" width="19%" alt="The route of a trip on the map">
+</p>
+<p align="center"><sub>The people and trips shown are made up. Map © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors.</sub></p>
 
 This is the **source code**. It is not a hosted service, and it comes with no warranty or support.
+
+**[User guide](docs/GUIDE.md)** · **[Privacy](docs/PRIVACY.md)** · **[Run it](#run-it)** · **[File format](FORMAT.md)** · **[Licence](#licence)**
+
+## What it does
+
+### Trips
+
+- **Day by day**: flights, hotels, transfers and plans for every day, with booking references and links.
+- **While you are away**: where you are and where you go next, with the local time and the weather at both.
+- **Here and now**: the local time, weather and money of the place you are in, with a currency converter.
+- **Maps**: each journey as it went, flights airport to airport, then ferries, trains and roads.
+- **Travel documents**: photos of passports, visas and insurance in one place, with the date each runs out.
+
+### Memories and life's moments
+
+- **Memories**: the trips you have been on, with the story, your photos and a travel diary. Rough dates are fine: "Summer
+  2019" will do.
+- **Life's moments**: births, weddings, birthdays, graduations, family stories, and a quiet shelf, *Forever Remembered*, for
+  those we have lost. Anniversaries come round on your shelf each year.
+
+### A traveller's passport
+
+- **Stamps** for every country your trips take you to, and a tick for the ones from before.
+- **Your world**: a map with every country you have been to coloured in.
+- **Badges** in bronze, silver and gold for regions, World Heritage sites, the New Seven Wonders and more.
+- **World 100**: your places counted on the Wayshelf World List, 360 countries, territories, islands and regions, with a title
+  at every step from Wanderer to World Legend.
+- **Collections**: all 1,268 World Heritage sites, great waterfalls, national parks, or a list of your own.
+
+### Together
+
+- **Share books** by link. They are locked on your phone first, and can need a PIN.
+- **Make books together**: family and friends add photos, stories and voice notes, and you approve what is added.
+- **From a travel adviser**: holidays an adviser sends arrive as books, and stay up to date. [`FORMAT.md`](FORMAT.md) says how
+  any adviser's software can do it.
 
 ## Run it
 
@@ -31,12 +74,14 @@ it). Sharing by link and books made together also need PHP 8 on that website. Ev
   For nginx: `location ~ ^/_wayshelf_ { deny all; }`
 - The licence asks you to offer your users the source code of the version they are using. Put its address in `SOURCE_URL`
   in `app/app.js`, and a link appears at the foot of the app.
-- Put your own contact and privacy policy in `tools/build_help.py`.
+- Put your own contact and privacy policy in `tools/build_help.py`. `docs/PRIVACY.md` says what the app sends and keeps, to
+  help you write yours.
 
 ## What is here
 
 - `app/`: the whole app, plain HTML, CSS and JavaScript with no framework. `app.js` holds everything it does.
-- `help/`: the help pages inside the app. `tools/`: builds the help and the passport's lists.
+- `help/`: the help pages inside the app. `tools/`: builds the help, the guide and the passport's lists.
+- `docs/`: the user guide and the privacy notes. The guide is made from `help/` by `tools/build_guide.py`.
 - `FORMAT.md`: the `.wayshelf` file, sharing, and how an adviser's software can send trips to Wayshelf.
 - `tests/`: they need `pip install playwright pillow` and Google Chrome. The two sharing tests also need PHP, named in
   `WAYSHELF_PHP`. Run each on its own, for example `python tests/e2e_test.py`.
