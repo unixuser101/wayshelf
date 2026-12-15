@@ -1,4 +1,4 @@
-# The Wayshelf name and symbol
+# The Wayshelf name, symbol and pictures
 
 Wayshelf's code is free software under the GNU AGPL v3 (see `LICENSE`). **Its name and symbol are not part of that licence.**
 All rights in them are reserved:
@@ -21,5 +21,12 @@ All rights in them are reserved:
 To publish a version of your own, give it another name and put your own images in `app/icons/` (same file names and sizes).
 The name is in `app/index.html`, `app/manifest.json`, `app/app.js` and the pages in `help/`. The `.wayshelf` file ending and the
 format names in `FORMAT.md` may stay, so that everyone's books keep opening.
+
+## The holiday pictures
+
+The photographs, the diary words and the painted book covers in `docs/img/screen-memories.jpg`, `screen-book.jpg`,
+`screen-diary.jpg` and `screen-photos.jpg` are from a real family's holidays. They are here only to show the app, and are not
+covered by the AGPL either: all rights are reserved. Please do not reuse them, apart from keeping them in a copy of this
+repository.
 
 This takes nothing away from your rights to the code under the AGPL.

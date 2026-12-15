@@ -8,13 +8,21 @@ births and weddings to birthdays, graduations and those you hold dear. Open a bo
 Wayshelf runs on Android and iPhone, from the browser. There is no account and no password: your books stay on your phone.
 
 <p align="center">
+  <img src="docs/img/screen-memories.jpg" width="24%" align="top" alt="A shelf of travel memories, nine books with painted covers">
+  <img src="docs/img/screen-book.jpg" width="24%" align="top" alt="A memory opened: Menorca and Malta, with its cover, dates and story">
+  <img src="docs/img/screen-diary.jpg" width="24%" align="top" alt="The book's travel diary, with photos of prehistoric Menorca">
+  <img src="docs/img/screen-photos.jpg" width="24%" align="top" alt="The book's photos: ancient stones, a turquoise cove and a rock arch">
+</p>
+<p align="center"><sub>Holiday memories on their shelf, and one of the books open.</sub></p>
+
+<p align="center">
   <img src="docs/img/screen-passport.jpg" width="19%" alt="The cover of a traveller's passport, with its badges">
   <img src="docs/img/screen-world.jpg" width="19%" alt="The passport's world map, with the countries visited coloured in">
   <img src="docs/img/screen-badges.jpg" width="19%" alt="Badges, and the titles on the way to World 100">
   <img src="docs/img/screen-life.jpg" width="19%" alt="Life's moments on their own shelves">
   <img src="docs/img/screen-map.jpg" width="19%" alt="The route of a trip on the map">
 </p>
-<p align="center"><sub>The people and trips shown are made up. Map © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors.</sub></p>
+<p align="center"><sub>A traveller's passport, its world map and badges, life's moments, and a trip on the map, with made-up people and trips. Map © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors.</sub></p>
 
 This is the **source code**. It is not a hosted service, and it comes with no warranty or support.
 
@@ -96,7 +104,8 @@ Wayshelf is free software: you can redistribute it and/or modify it under the te
 version 3, as published by the Free Software Foundation. It is distributed in the hope that it will be useful, but WITHOUT ANY
 WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See `LICENSE`.
 
-**The Wayshelf name and symbol are not covered by that licence**: all rights in them are reserved. If you publish a changed
+**The Wayshelf name and symbol, and the holiday photos and covers in `docs/img/`, are not covered by that licence**: all
+rights in them are reserved. If you publish a changed
 version, give it a name and icons of its own. `BRAND.md` says what you may do without asking.
 
 Other people's work in it is listed in `THIRD-PARTY.md`.
