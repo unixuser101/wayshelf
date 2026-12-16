@@ -60,6 +60,7 @@ Everything else here is the **source code**, to read, run or host yourself. All 
 ### Together
 
 - **Share books** by link. They are locked on your phone first, and can need a PIN.
+- **Send a book as a PDF** to someone without Wayshelf, by WhatsApp, email or any way you like. It is made on the phone.
 - **Make books together**: family and friends add photos, stories and voice notes, and you approve what is added.
 - **From a travel adviser**: holidays an adviser sends arrive as books, and stay up to date. [`FORMAT.md`](FORMAT.md) says how
   any adviser's software can do it.

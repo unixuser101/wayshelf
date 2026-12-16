@@ -416,7 +416,7 @@ Weather comes from [Open-Meteo](https://open-meteo.com/), maps and place names f
 
 ## 💾 Backup, sharing and invites
 
-Your books live on your phone. A backup keeps them safe; a trip file shares one with someone else.
+Your books live on your phone. A backup keeps them safe; a link, a file or a PDF shares one with someone else.
 
 ### Save a backup
 
@@ -460,6 +460,19 @@ They tap the link, enter the PIN if there is one, and tap **Add them to my shelf
 #### Or send a file
 
 In the share sheet, **Or send this book as a file instead** makes a **.wayshelf** file to send any way you like. They open Wayshelf, tap **＋** › **Open a file**, and choose it.
+
+### Send a book as a PDF
+
+For a friend who does not have Wayshelf, send a book as a PDF: anyone can open it, on a phone or a computer.
+
+1. Open the book and tap **Share**, then **Send as a PDF**.
+2. Leave **Leave out booking references** ticked to keep booking and ticket numbers off it. Untick **Add the photos at the end** for a smaller file.
+3. Tap **Make the PDF**. It is made on your phone and needs no signal.
+4. Tap **Send it…** and pick WhatsApp, email and so on, or **Save the PDF** to keep it.
+
+The PDF has the cover, the story, every day, the travel diary and the photos. Maps, the weather and voice notes stay in Wayshelf.
+
+> Once sent, a PDF can be passed on to anyone. Look through the book before sending it.
 
 ### How much room it takes
 

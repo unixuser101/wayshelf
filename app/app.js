@@ -2913,6 +2913,317 @@ function hand(blob, name, title) {
     toast('Saved to your Downloads');
   }
 }
+/* ---------- a book as a PDF, for someone who has no Wayshelf (sent by WhatsApp, email…) ----------
+   Made on the phone with no signal: each page is drawn on a canvas, A4 at 150 dots an inch, and kept as a JPEG; the PDF
+   holds those pictures, one to a page. Maps, weather and voice notes stay in Wayshelf. */
+var PDF_W = 1240, PDF_H = 1754;
+var PRIVATE_FACT = /ref|booking|confirm|locator|pnr|ticket|voucher|code|\bpin\b|passport|policy|account|member|password/i;
+
+function bookPdf(t, opts, progress) {
+  opts = opts || {};
+  var HEAD = 'Montserrat, Arial, sans-serif', BODY = '"Open Sans", Arial, sans-serif';
+  var NAVY = '#0B2D4A', TURQ = '#008F9B', GOLD = '#DAA94D', TEXT = '#1f3346', MUTED = '#5A6A74', LINE = '#e1e8ed';
+  var W = PDF_W, H = PDF_H, M = 104, CW = W - 2 * M, BOTTOM = H - 150;
+  var c = document.createElement('canvas'); c.width = W; c.height = H;
+  var g = c.getContext('2d'), pages = [], y = 0, open = false, footer = false, steps = [];
+  var ev = isEvent(t) ? eventOf(t) : null, mem = ev && ev[0] === 'memoriam', legacy = ev && ev[0] === 'legacy', st = stage(t);
+  var brand = (t.source && t.source.brand && t.source.brand.name) ? t.source.brand : null;
+  var title = t.title || 'Untitled';
+
+  function S(fn) { steps.push(fn); }
+  function clean(s) { return String(s == null ? '' : s).replace(/\r/g, '').replace(/\*\*/g, ''); }
+  function font(w, size, fam) { g.font = w + ' ' + size + 'px ' + (fam || BODY); }
+  function spacing(px) { if ('letterSpacing' in g) g.letterSpacing = px + 'px'; }
+  function wrap(text, maxW) {           // one line of text, broken to fit; a word too long for a line is cut
+    var out = [], cur = '';
+    String(text).split(' ').forEach(function (wd) {
+      var next = cur ? cur + ' ' + wd : wd;
+      if (!cur || g.measureText(next).width <= maxW) cur = next; else { out.push(cur); cur = wd; }
+      while (cur.length > 1 && g.measureText(cur).width > maxW) {
+        var k = cur.length - 1; while (k > 1 && g.measureText(cur.slice(0, k)).width > maxW) k--;
+        out.push(cur.slice(0, k)); cur = cur.slice(k);
+      }
+    });
+    if (cur) out.push(cur);
+    return out;
+  }
+  function finish() {
+    if (!open) return;
+    if (footer) {
+      g.fillStyle = LINE; g.fillRect(M, H - 104, CW, 2);
+      font('400', 19); g.fillStyle = MUTED; g.textAlign = 'left';
+      var label = wrap(title, CW - 120)[0]; g.fillText(label, M, H - 66);
+      g.textAlign = 'right'; g.fillText(String(pages.length + 1), W - M, H - 66); g.textAlign = 'left';
+    }
+    // the canvas is copied when asked, so the next page can be drawn on it straight away
+    pages.push(new Promise(function (ok, fail) { c.toBlob(function (b) { if (b) ok(b); else fail(new Error('A page could not be drawn')); }, 'image/jpeg', 0.8); }));
+    open = false;
+  }
+  function newPage(withFooter) {
+    finish();
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+    y = M; open = true; footer = withFooter !== false;
+  }
+  function ensure(hh) { if (!open || y + hh > BOTTOM) newPage(); }
+  function lines(text, o) {             // paragraphs, kept apart by an empty line, as in the book
+    o = o || {};
+    var size = o.size || 24, lh = o.lh || Math.round(size * 1.5), x = o.x || M, w = o.w || (W - M - x);
+    font(o.weight || '400', size, o.fam); spacing(0);
+    clean(text).split(/\n\s*\n/).forEach(function (para, pi) {
+      var ls = [];
+      para.split('\n').forEach(function (l) { l = l.replace(/[ \t]+/g, ' ').trim(); if (l) ls = ls.concat(wrap(l, w)); });
+      if (!ls.length) return;
+      if (pi && o.gap !== 0) y += Math.round(lh * 0.45);
+      ls.forEach(function (l) {
+        ensure(lh); font(o.weight || '400', size, o.fam);
+        if (o.rule) { g.fillStyle = o.rule; g.fillRect(M, y, 5, lh); }
+        g.fillStyle = o.color || TEXT; g.fillText(l, x, y + Math.round(lh * 0.72)); y += lh;
+      });
+    });
+  }
+  function kicker(text, color) {
+    font('700', 20, HEAD); spacing(3); g.fillStyle = color || TURQ;
+    g.fillText(String(text).toUpperCase(), M, y + 20); spacing(0); y += 40;
+  }
+  function section(kick, head) {
+    S(function () {
+      newPage(); kicker(kick);
+      lines(head, { size: 46, lh: 56, weight: '700', fam: HEAD, color: NAVY });
+      y += 14; g.fillStyle = GOLD; g.fillRect(M, y, 84, 6); y += 44;
+    });
+  }
+  function photo(id) {
+    return photoUrl(id).then(function (u) {
+      if (!u) return null;
+      return new Promise(function (ok) { var im = new Image(); im.onload = function () { ok(im); }; im.onerror = function () { ok(null); }; im.src = u; });
+    });
+  }
+  function rounded(x, yy, w, hh, r) {
+    g.beginPath(); g.moveTo(x + r, yy); g.arcTo(x + w, yy, x + w, yy + hh, r); g.arcTo(x + w, yy + hh, x, yy + hh, r);
+    g.arcTo(x, yy + hh, x, yy, r); g.arcTo(x, yy, x + w, yy, r); g.closePath();
+  }
+  function cover(im, x, yy, w, hh, r) {  // fills the box, trimming the edges that do not fit
+    var k = Math.max(w / im.naturalWidth, hh / im.naturalHeight), sw = w / k, sh = hh / k;
+    g.save(); if (r) { rounded(x, yy, w, hh, r); g.clip(); }
+    g.drawImage(im, (im.naturalWidth - sw) / 2, (im.naturalHeight - sh) / 2, sw, sh, x, yy, w, hh); g.restore();
+  }
+  function fit(im, maxH) { var k = Math.min(CW / im.naturalWidth, Math.min(maxH, BOTTOM - M - 200) / im.naturalHeight); return [Math.round(im.naturalWidth * k), Math.round(im.naturalHeight * k)]; }
+  function drawPicture(im, maxH) { var s = fit(im, maxH); ensure(s[1] + 10); cover(im, M + (CW - s[0]) / 2, y, s[0], s[1], 12); y += s[1] + 28; }
+  function picture(id, maxH) {          // one photo across the page, whole
+    S(function () { return photo(id).then(function (im) { if (im) drawPicture(im, maxH); }); });
+  }
+  function grid(items, cols, cellH) {   // photos side by side, a row at a time; items are [photo id, caption]
+    for (var i = 0; i < items.length; i += cols) (function (row) {
+      S(function () {
+        return Promise.all(row.map(function (x) { return photo(x[0]); })).then(function (ims) {
+          var gap = 24, cw = (CW - gap * (cols - 1)) / cols, capH = row.some(function (x) { return x[1]; }) ? 40 : 0;
+          ensure(cellH + capH + 10);
+          ims.forEach(function (im, k) {
+            var x = M + k * (cw + gap);
+            if (im) cover(im, x, y, cw, cellH, 12); else { g.fillStyle = '#eef4f7'; rounded(x, y, cw, cellH, 12); g.fill(); }
+            if (row[k][1]) { font('400', 20); g.fillStyle = MUTED; g.fillText(wrap(clean(row[k][1]), cw)[0], x, y + cellH + 30); }
+          });
+          y += cellH + capH + 24;
+        });
+      });
+    })(items.slice(i, i + cols));
+  }
+  function item(it) {
+    S(function () {
+      var typeName = (TYPES.filter(function (x) { return x[0] === it.type; })[0] || [0, it.type || ''])[1];
+      var facts = (it.facts || []).filter(function (f) { return !(opts.hidePrivate && f[0] && PRIVATE_FACT.test(f[0])); });
+      ensure(120); y += 6;
+      lines(it.title || typeName, { size: 27, lh: 38, weight: '700', fam: HEAD, color: NAVY, x: M + 30, rule: TURQ });
+      var meta = [it.title ? typeName : '', it.status && it.status.length > 1 ? it.status[1] : '', it.when].filter(Boolean).join(' · ');
+      if (meta) lines(meta, { size: 21, lh: 32, color: MUTED, x: M + 30, rule: TURQ });
+      facts.forEach(function (f) { lines((f[0] ? f[0] + ': ' : '') + f[1], { size: 22, lh: 33, x: M + 30, rule: TURQ, gap: 0 }); });
+      (it.legs || []).forEach(function (l) {
+        if (l.connection) lines(l.connection, { size: 20, lh: 30, color: MUTED, x: M + 30, rule: TURQ });
+        lines(((l.from && l.from.name) || '') + ' → ' + ((l.to && l.to.name) || ''), { size: 22, lh: 33, weight: '600', x: M + 30, rule: TURQ });
+        var bits = [l.date ? niceDate(l.date, true) : '', l.times, l.flight, l.duration, l.cabin].filter(Boolean).join(' · ');
+        if (bits) lines(bits, { size: 21, lh: 32, color: MUTED, x: M + 30, rule: TURQ });
+      });
+      if (it.description) lines(it.description, { size: 22, lh: 34, x: M + 30, rule: TURQ });
+      y += 26;
+    });
+  }
+
+  /* the cover: its photo above, the title on navy below */
+  S(function () {
+    return photo(coverOf(t)).then(function (im) {
+      newPage(false);
+      var kick = ev ? (ev[0] === 'other' ? t.event_label || 'A moment' : ev[4].kick) : st === 'memories' ? 'Memory' : st === 'planning' ? 'Holiday plan' : 'Itinerary';
+      var sub = [ev && !mem ? t.person : '', t.destination].filter(Boolean).join(' · ');
+      var when = [dateRange(t), nights(t)].filter(Boolean).join(' · ');
+      var size = 80; font('700', size, HEAD);
+      while (size > 50 && wrap(title, CW).length > 3) { size -= 8; font('700', size, HEAD); }
+      var tl = wrap(title, CW), th = 46 + tl.length * Math.round(size * 1.12) + (sub ? 52 : 0) + (when ? 46 : 0) + (t.travellers ? 46 : 0);
+      var band = Math.max(Math.round(H * 0.36), th + 230), top = H - band;
+      g.fillStyle = NAVY; g.fillRect(0, 0, W, H);
+      if (im) cover(im, 0, 0, W, top, 0);
+      g.fillStyle = GOLD; g.fillRect(0, top, W, 8);
+      y = top + 90;
+      font('700', 24, HEAD); spacing(4); g.fillStyle = GOLD; g.fillText(String(kick).toUpperCase(), M, y); spacing(0); y += 22;
+      font('700', size, HEAD); g.fillStyle = '#fff';
+      tl.forEach(function (l) { y += Math.round(size * 1.12); g.fillText(l, M, y - Math.round(size * 0.18)); });
+      if (sub) { y += 52; font('600', 32); g.fillStyle = '#9FE3DE'; g.fillText(wrap(sub, CW)[0], M, y); }
+      if (when) { y += 46; font('400', 28); g.fillStyle = '#fff'; g.fillText(when, M, y); }
+      if (t.travellers) { y += 46; font('600', 28); g.fillStyle = GOLD; g.fillText(wrap(clean(t.travellers), CW)[0], M, y); }
+      font('400', 20); g.fillStyle = 'rgba(255,255,255,.6)';
+      g.fillText(brand ? 'Prepared by ' + brand.name : 'A book from Wayshelf', M, H - 70);
+    });
+  });
+
+  /* the story and its highlights */
+  if (t.introduction || (t.highlights || []).length) {
+    section(mem ? 'Their life' : legacy ? 'My life' : ev || st === 'memories' ? 'The story' : 'Your journey', mem && t.person ? t.person : title);
+    if (t.introduction) S(function () { lines(t.introduction, { size: 25, lh: 40 }); y += 20; });
+    var hl = (t.highlights || []).filter(function (x) { return x.photo; }).map(function (x) { return [x.photo, x.caption]; });
+    if (hl.length) { S(function () { ensure(420); kicker('Highlights'); }); grid(hl, 2, 360); }
+  }
+  /* day by day */
+  if ((t.days || []).length) {
+    section(ev ? 'The programme' : 'Day by day', ev ? 'How the day unfolds' : st === 'memories' ? 'How it went, day by day' : 'Your journey, day by day');
+    t.days.forEach(function (d, i) {
+      S(function () { return photo(d.photo).then(function (im) {
+        font('700', 34, HEAD);
+        var head = 64 + 44 * wrap(d.title || placeOf(t, d) || 'Day 1', CW).length + 50;      // the day's heading stays with its photo
+        ensure(head + (im ? fit(im, 640)[1] + 10 : 140)); if (y > M + 160) y += 20;
+        font('700', 21, HEAD); spacing(2);
+        var label = 'DAY ' + (i + 1), bw = g.measureText(label).width + 40;
+        g.fillStyle = TURQ; rounded(M, y, bw, 44, 22); g.fill(); g.fillStyle = '#fff'; g.fillText(label, M + 20, y + 30); spacing(0); y += 64;
+        lines(d.title || placeOf(t, d) || 'Day ' + (i + 1), { size: 34, lh: 44, weight: '700', fam: HEAD, color: NAVY });
+        var meta = [niceDate(d.date, true), d.location].filter(Boolean).join(' · ');
+        if (meta) lines(meta, { size: 22, lh: 34, color: MUTED });
+        y += 16;
+        if (im) drawPicture(im, 640);
+      }); });
+      if (d.description) S(function () { lines(d.description, { size: 24, lh: 38 }); y += 18; });
+      (d.items || []).forEach(item);
+      S(function () { y += 18; });
+    });
+  }
+  if ((t.whole_trip || []).length) {
+    section('Whole-trip items', 'Arrangements for the whole journey');
+    t.whole_trip.forEach(item);
+  }
+  /* the diary */
+  if ((t.diary || []).length) {
+    section(ev ? 'Moments' : 'Travel diary', mem ? 'Remembered by those who loved them' : ev ? 'Moments to remember' : 'In our own words');
+    t.diary.slice().sort(function (a, b) { return String(a.date || '').localeCompare(String(b.date || '')); }).forEach(function (en) {
+      S(function () {
+        ensure(160);
+        var meta = [niceDate(en.date, true), en.place].filter(Boolean).join(' · ') + (en.by ? (en.date || en.place ? ' · ' : '') + 'Added by ' + en.by : '');
+        if (meta) lines(meta, { size: 22, lh: 34, weight: '600', color: TURQ });
+        if (en.text) lines(en.text, { size: 24, lh: 38 });
+        y += 14;
+      });
+      var ph = (en.photos || []).map(function (p) { return [p, '']; });
+      if (ph.length === 1) picture(ph[0][0], 620); else if (ph.length) grid(ph, ph.length === 2 || ph.length === 4 ? 2 : 3, ph.length === 2 || ph.length === 4 ? 360 : 260);
+      S(function () { y += 22; });
+    });
+  }
+  /* all the photos */
+  var gal = (t.photos || []).concat(t.myPhotos || []);
+  if (gal.length && opts.photos !== false) {
+    section('Photos', gal.length + (gal.length === 1 ? ' photo' : ' photos'));
+    grid(gal.map(function (p) { return [p, '']; }), 2, 400);
+  }
+  /* the travel adviser */
+  if (brand) S(function () {
+    ensure(320); y += 30; g.fillStyle = LINE; g.fillRect(M, y, CW, 2); y += 40;
+    kicker(t.kind === 'event' ? 'Prepared by' : 'Your travel adviser');
+    lines(brand.name || 'Your adviser', { size: 34, lh: 44, weight: '700', fam: HEAD, color: NAVY });
+    [brand.email, brand.telephone, brand.website].filter(Boolean).forEach(function (x) { lines(x, { size: 24, lh: 38, color: TEXT }); });
+  });
+  /* the back cover */
+  var back = t.back || {};
+  if (back.photo || back.text) S(function () {
+    return photo(back.photo).then(function (im) {
+      newPage(false); g.fillStyle = NAVY; g.fillRect(0, 0, W, H);
+      if (im) cover(im, 0, 0, W, H, 0);
+      if (back.text) {
+        font('600', 34, HEAD); var ls = wrap(clean(back.text).replace(/\s+/g, ' '), CW - 80), bh = ls.length * 48 + 90;
+        g.fillStyle = 'rgba(11,45,74,.82)'; g.fillRect(0, H - bh - 120, W, bh);
+        g.fillStyle = '#fff'; g.textAlign = 'center';
+        ls.forEach(function (l, k) { g.fillText(l, W / 2, H - bh - 120 + 70 + k * 48); }); g.textAlign = 'left';
+      }
+    });
+  });
+
+  var fonts = document.fonts && document.fonts.load ? Promise.all(['700 40px Montserrat', '600 30px "Open Sans"', '400 30px "Open Sans"'].map(function (f) { return document.fonts.load(f); })).catch(function () {}) : Promise.resolve();
+  return steps.reduce(function (p, fn, k) {
+    return p.then(function () { if (progress) progress(k + 1, steps.length); return fn(); });
+  }, fonts).then(function () {
+    finish();
+    return Promise.all(pages);
+  }).then(function (jpegs) {
+    return { blob: pdfOfPictures(jpegs, W, H, title), pages: jpegs.length };
+  });
+}
+
+/* a PDF of whole-page JPEG pictures, one to an A4 page */
+function pdfOfPictures(jpegs, w, hh, title) {
+  var parts = [], at = 0, offs = [], n = jpegs.length;
+  function put(x) { parts.push(x); at += typeof x === 'string' ? x.length : (x.size != null ? x.size : x.byteLength); }
+  function begin(num) { offs[num] = at; put(num + ' 0 obj\n'); }
+  function text(s) {                      // any language, as UTF-16 in hex
+    var out = '<FEFF';
+    for (var i = 0; i < s.length; i++) out += ('000' + s.charCodeAt(i).toString(16)).slice(-4);
+    return out + '>';
+  }
+  var PW = '595.28', PH = '841.89';
+  put('%PDF-1.4\n'); put(new Uint8Array([37, 226, 227, 207, 211, 10]));
+  begin(1); put('<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+  var kids = []; for (var i = 0; i < n; i++) kids.push((4 + 3 * i) + ' 0 R');
+  begin(2); put('<< /Type /Pages /Count ' + n + ' /Kids [' + kids.join(' ') + '] >>\nendobj\n');
+  begin(3); put('<< /Title ' + text(String(title || 'Wayshelf')) + ' /Producer (Wayshelf) >>\nendobj\n');
+  jpegs.forEach(function (jpg, i) {
+    var p = 4 + 3 * i, draw = 'q ' + PW + ' 0 0 ' + PH + ' 0 0 cm /P Do Q';
+    begin(p); put('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + PW + ' ' + PH + '] /Resources << /XObject << /P ' + (p + 2) + ' 0 R >> >> /Contents ' + (p + 1) + ' 0 R >>\nendobj\n');
+    begin(p + 1); put('<< /Length ' + draw.length + ' >>\nstream\n' + draw + '\nendstream\nendobj\n');
+    begin(p + 2); put('<< /Type /XObject /Subtype /Image /Width ' + w + ' /Height ' + hh + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpg.size + ' >>\nstream\n');
+    put(jpg); put('\nendstream\nendobj\n');
+  });
+  var count = 4 + 3 * n, xref = at, table = 'xref\n0 ' + count + '\n0000000000 65535 f \n';
+  for (var k = 1; k < count; k++) table += ('000000000' + offs[k]).slice(-10) + ' 00000 n \n';
+  put(table + 'trailer\n<< /Size ' + count + ' /Root 1 0 R /Info 3 0 R >>\nstartxref\n' + xref + '\n%%EOF\n');
+  return new Blob(parts, { type: 'application/pdf' });
+}
+
+/* the sheet: choose, make it, then send it by the phone's share menu (WhatsApp, email…) or save it */
+function pdfSheet(id) {
+  return DB.get('trips', id).then(function (t) {
+    if (!t) return;
+    var s = $('#sheet'), gal = (t.photos || []).concat(t.myPhotos || []).length;
+    s.innerHTML = '<div class="sheet-in"><h3>📄 Send as a PDF</h3>'
+      + '<p class="small">A copy of “' + h(t.title || 'this book') + '” that anyone can open, with or without Wayshelf. Send it by WhatsApp, email or any way you like. It is made on this phone, and needs no signal. Maps and voice notes stay in Wayshelf.</p>'
+      + '<label class="pick"><input type="checkbox" id="pdfPriv" checked><span><b>Leave out booking references</b><br><small>Booking and ticket numbers, PINs and the like stay off the PDF.</small></span></label>'
+      + (gal ? '<label class="pick"><input type="checkbox" id="pdfPics" checked><span><b>Add the ' + gal + (gal === 1 ? ' photo' : ' photos') + ' at the end</b><br><small>The more photos, the bigger the file.</small></span></label>' : '')
+      + '<div id="pdfgo"><button class="btn" id="pdfMake" style="width:100%;margin-top:14px">Make the PDF</button></div>'
+      + '<button class="link" data-act="sheet-close">Close</button></div>';
+    s.hidden = false;
+    $('#pdfMake').onclick = function () {
+      var go = $('#pdfgo'), awake = keepAwake(), o = { hidePrivate: $('#pdfPriv').checked, photos: !$('#pdfPics') || $('#pdfPics').checked };
+      go.innerHTML = '<p id="pdfmsg">Drawing the pages…</p><div class="bar"><span id="pdfbar" style="width:3%"></span></div>';
+      bookPdf(t, o, function (k, of) { var b = $('#pdfbar'); if (b) b.style.width = Math.max(3, Math.round(100 * k / of)) + '%'; }).then(function (r) {
+        awake();
+        var name = fileName(t.title || 'Wayshelf book') + '.pdf', file = new File([r.blob], name, { type: 'application/pdf' }), url = URL.createObjectURL(r.blob);
+        var canFile = navigator.canShare && navigator.canShare({ files: [file] });
+        go.innerHTML = '<div class="sharedone"><p><b>Your PDF is ready:</b> ' + r.pages + ' pages, ' + sizeText(r.blob.size) + '.</p>'
+          + (canFile ? '<button class="btn" id="pdfShare" style="width:100%">↗ Send it… (WhatsApp, email)</button>' : '')
+          + '<button class="btn' + (canFile ? ' ghost' : '') + '" id="pdfSave" style="width:100%">⤓ Save the PDF</button></div>';
+        var save = function () { var a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); toast('Saved to your Downloads'); };
+        if ($('#pdfShare')) $('#pdfShare').onclick = function () { navigator.share({ files: [file], title: t.title || 'Wayshelf' }).catch(function (e) { if (e && e.name !== 'AbortError') save(); }); };
+        $('#pdfSave').onclick = save;
+      }).catch(function (e) {
+        awake();
+        go.innerHTML = '<p class="bad">The PDF could not be made on this phone' + (e && e.message ? ': ' + h(e.message) : '') + '.</p><p class="small">Try again without the photos at the end.</p>';
+      });
+    };
+  });
+}
+
 function importFile() {
   return pickFiles('.wayshelf,.json,application/json,application/octet-stream', false).then(function (files) {
     if (!files.length) return;
@@ -3325,7 +3636,9 @@ function shareSheet(firstId) {
     var together = !first || fromAdviser(first) ? '' : first.collab ? (canEdit(first) ? '<a class="btn" href="#/invite/' + h(first.id) + '" style="width:100%">👥 Invite people to this shared book</a>' : '')
       : '<div class="together"><b>👥 Make it together</b><p class="small">Invite family and friends to read it, add their photos and stories, or help look after it. You approve what is added.</p>'
         + '<button class="btn" data-act="make-shared" data-id="' + h(first.id) + '" style="width:100%">Make it a shared book</button></div>';
-    s.innerHTML = '<div class="sheet-in"><h3>Share</h3>' + together + '<p class="group">Or send a copy</p><p class="small">Send books to family or friends. They open the link and the books go on their shelf as their own copies.</p>'
+    s.innerHTML = '<div class="sheet-in"><h3>Share</h3>'
+      + (first ? '<button data-act="pdf" data-id="' + h(first.id) + '"><span>📄</span><span><b>Send as a PDF</b><br><small>For someone without Wayshelf, by WhatsApp or email</small></span></button>' : '')
+      + together + '<p class="group">Or send a copy</p><p class="small">Send books to family or friends. They open the link and the books go on their shelf as their own copies.</p>'
       + '<p class="group">Books</p><div class="picklist">' + list.map(function (t, i) {
         return '<label class="pick' + (i > 3 && t.id !== firstId ? ' more' : '') + '"' + (i > 3 && t.id !== firstId ? ' hidden' : '') + '><input type="checkbox" name="bk" value="' + h(t.id) + '"' + (t.id === firstId ? ' checked' : '') + '><span>' + (isEvent(t) ? eventOf(t)[3] : '📘') + ' ' + h(t.title || 'Untitled') + '</span></label>';
       }).join('') + (list.length > 4 ? '<button class="link" data-act="pick-more">Show all ' + list.length + ' books</button>' : '') + '</div>'
@@ -3525,6 +3838,7 @@ document.addEventListener('click', function (ev) {
       saveTrip(nt).then(function () { location.hash = '#/edit/' + nt.id; }); break;
     case 'import': $('#sheet').hidden = true; importFile(); break;
     case 'share': shareSheet(b.getAttribute('data-id')); break;
+    case 'pdf': pdfSheet(b.getAttribute('data-id')); break;
     case 'share-file':
       $('#sheet').hidden = true;
       if (!b.getAttribute('data-id')) { toast('Open the book, then Share'); break; }
