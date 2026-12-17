@@ -1020,6 +1020,13 @@ function guideSystem(s, free, persona) {
     + ' What you know of it, from Wikipedia:\n\n' + (free ? free.intro + '\n\n' + free.stops.map(function (x, i) { return (i + 1) + '. ' + x.title + ': ' + x.text; }).join('\n') : '')
     + '\n\nKeep to what is well established; when unsure, say so rather than invent. Never give medical, legal or safety guarantees. Write for the ear: it is read aloud.';
 }
+/* the Wikipedia stop an AI's stop is about: by its name ("Kinkaku-ji, the Golden Pavilion" is Kinkaku-ji), else the same place in the order */
+function freeStopFor(free, title, i) {
+  var words = function (t) { return plain(t).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(function (w) { return w.length > 2 && !/^(the|and|of|de|del|la|le)$/.test(w); }); };
+  var want = words(title), best = null, score = 0;
+  (free.stops || []).forEach(function (f) { var have = words(f.title), n = have.filter(function (w) { return want.indexOf(w) >= 0; }).length / Math.max(1, have.length); if (n > score) { score = n; best = f; } });
+  return score >= 0.5 ? best : (free.stops || [])[i] || {};
+}
 function aiTour(s, free, id) {
   var persona = guideSet().persona;
   var ask = 'Write the guided tour of ' + s.n + ' as JSON: {"intro": "...", "stops": [{"title": "...", "text": "..."}], "closing": "..."}. '
@@ -1030,7 +1037,7 @@ function aiTour(s, free, id) {
     var t = r.text.replace(/^```(?:json)?\s*|\s*```$/g, ''), j = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
     if (!j.intro || !Array.isArray(j.stops)) throw new Error('The tour came back incomplete.');
     return { by: id, model: r.model, persona: persona, intro: String(j.intro), closing: String(j.closing || ''),
-      stops: j.stops.map(function (x, i) { var f = free.stops[i] || {}; return { title: String(x.title || f.title || ''), text: String(x.text || ''), lat: f.lat, lon: f.lon }; }), at: new Date().toISOString() };
+      stops: j.stops.map(function (x, i) { var f = freeStopFor(free, x.title, i); return { title: String(x.title || f.title || ''), text: String(x.text || ''), lat: f.lat, lon: f.lon, of: f.title || '' }; }), at: new Date().toISOString() };
   });
 }
 
@@ -1148,7 +1155,7 @@ function guideView(id) {
       + (aiChosen() ? '<p class="gd-talk">' + (connKey('gemini') ? '<button class="btn gd-talkbtn" id="gdTalk">🎙️ Talk to ' + h(name) + '</button>' : '') + '<button class="btn ghost" id="gdLook">📷 What am I looking at?</button></p>' : '')
       + '<section class="gd-part" data-say="intro"><h2>Welcome</h2><div class="prose">' + paras(intro) + '</div><button class="link" data-play="intro">▶ Listen to this</button></section>'
       + (stops.length ? '<h2 class="gd-h">The tour · ' + stops.length + ' stops</h2>' + stops.map(function (x, i) {
-        var fs = f.stops[i] || {};
+        var fs = ai ? (f.stops.filter(function (o) { return o.title === x.of; })[0] || freeStopFor(f, x.title, i)) : f.stops[i] || {};
         return '<section class="gd-part gd-stop" data-say="' + i + '"><div class="gd-n">' + (i + 1) + '</div><div>' + (pic(fs.pic) ? '<img class="gd-pic" src="' + pic(fs.pic) + '" alt="">' : '')
           + '<h3>' + h(x.title) + '</h3><p class="small">' + h(dist(fs).replace(/^ · /, '')) + '</p><div class="prose">' + paras(x.text) + '</div>'
           + '<p class="nu-links"><button class="link" data-play="' + i + '">▶ Listen</button>' + (walk(fs) ? '<a href="' + h(walk(fs)) + '" target="_blank" rel="noopener">🚶 Walk there</a>' : '') + '</p></div></section>';
@@ -1231,8 +1238,8 @@ function guideSettingsHTML() {
     + '<label class="field"><span>Your guide\'s name</span><input id="gdName" value="' + h(g.names[g.persona]) + '" maxlength="24"></label>'
     + '<label class="field"><span>Voice</span><select id="gdVoice"><option value="">The best British voice on this phone</option>' + vs.map(function (v) { return '<option value="' + h(v.voiceURI) + '"' + (g.voice === v.voiceURI ? ' selected' : '') + '>' + h(v.name) + ' (' + h(v.lang) + ')</option>'; }).join('') + '</select></label>'
     + (connKey('gemini') || connKey('openai') ? '<label class="field"><span>Tours read in</span><select id="gdRec">'
-        + (connKey('gemini') ? '<option value="gemini"' + (recorder() === 'gemini' ? ' selected' : '') + '>A natural voice, recorded by Gemini (about 2 MB a minute)</option>' : '')
-        + (connKey('openai') && Date.now() < Date.UTC(2027, 0, 6) ? '<option value="openai"' + (recorder() === 'openai' ? ' selected' : '') + '>A natural voice, recorded by ChatGPT (until 6 January 2027)</option>' : '')
+        + (connKey('gemini') ? '<option value="gemini"' + (recorder() === 'gemini' ? ' selected' : '') + '>Gemini\'s natural voice (about 2 MB a minute)</option>' : '')
+        + (connKey('openai') && Date.now() < Date.UTC(2027, 0, 6) ? '<option value="openai"' + (recorder() === 'openai' ? ' selected' : '') + '>ChatGPT\'s natural voice (until 6 January 2027)</option>' : '')
         + '<option value="phone"' + (!recorder() ? ' selected' : '') + '>The phone\'s own voice (nothing to download)</option></select></label>' : '')
     + (connKey('gemini') ? '<label class="field"><span>' + h(g.names[g.persona]) + '\'s voice with Gemini</span><select id="gdGem">' + GEM_VOICES[g.persona === 'jasper' ? 'male' : 'female'].map(function (v) { return '<option' + (geminiVoice(g.persona) === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '</select></label>' : '')
     + '<p class="row-btns"><button class="btn ghost small" id="gdHear">▶ Hear ' + h(g.names[g.persona]) + '</button> <button class="btn small" data-act="guides-now">⬇ Download tours now</button></p><p class="small" id="gdHearNote" hidden></p>'

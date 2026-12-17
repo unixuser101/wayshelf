@@ -1,11 +1,48 @@
+<p align="center"><img src="docs/img/banner.jpg" alt="Wayshelf, your life library: every trip a book on your shelf, a guide at every World Heritage site, what's next, local news and live flights" width="100%"></p>
+
+<p align="center">
+  <a href="LICENSE"><img alt="Licence: AGPL-3.0" src="https://img.shields.io/badge/licence-AGPL--3.0-0B2D4A"></a>
+  <img alt="No account" src="https://img.shields.io/badge/no%20account-everything%20on%20your%20phone-007782">
+  <img alt="Works with no signal" src="https://img.shields.io/badge/works%20with-no%20signal-4ECAC4">
+  <a href="docs/ANDROID.md"><img alt="Android app" src="https://img.shields.io/badge/Android-app-DAA94D"></a>
+  <img alt="iPhone" src="https://img.shields.io/badge/iPhone-from%20Safari-5A6A74">
+</p>
+
 # Wayshelf
 
-**Turn life's journeys into a personal library.**
+**Turn life's journeys into a personal library, and take a guide with you.**
 
 Every holiday and every celebration becomes a book on your shelf: the trips you plan and remember, and life's moments, from
-births and weddings to birthdays, graduations and those you hold dear. Open a book and it is all there, even with no signal.
+births and weddings to birthdays, graduations and those you hold dear. While you travel, Wayshelf is your companion: what's
+next on the itinerary, the news that could change your plans, your flight's gate, and a guide at every World Heritage site,
+who reads you the tour, answers your questions out loud and tells you what you are looking at. Open a book and it is all
+there, even with no signal.
 
 Wayshelf runs on Android, as an app or from the browser, and on iPhone from the browser. There is no account and no password: your books stay on your phone.
+
+## ✨ Your travel companion
+
+<table>
+<tr>
+<td width="33%" valign="top"><img src="docs/img/screen-next.jpg" alt="What's next: a tea ceremony in Gion at 11:32, with its meeting point and booking reference, under the local time and weather in Kyoto"><br><b>⏭️ What's next</b><br><sub>The next thing on today's itinerary by the local clock, and tonight's hotel with its address, phone, booking reference and directions.</sub></td>
+<td width="33%" valign="top"><img src="docs/img/screen-news.jpg" alt="Local news for Kyoto: strong winds forecast tomorrow, no UK warning against travel to Japan, and three travel headlines"><br><b>📰 Local news</b><br><sub>The weather to watch, the UK's travel advice and the last few days' news of storms, strikes, airports and roads, where you are.</sub></td>
+<td width="33%" valign="top"><img src="docs/img/screen-flight.jpg" alt="A flight in What's next, 25 minutes late, with its new time, gate 14 and baggage belt 22"><br><b>✈️ Flights on the day</b><br><sub>A Live status link on every flight; with your own free FlightAware key, the delay, gate and baggage belt right on the card.</sub></td>
+</tr>
+<tr>
+<td valign="top"><img src="docs/img/screen-guide.jpg" alt="The guide to the Historic Monuments of Ancient Kyoto: the Golden Pavilion, Jasper as the guide, and buttons to listen, talk and use the camera"><br><b>🏛️ Your guide</b><br><sub>At every UNESCO World Heritage site on a trip: the story, then the stops in walking order. Free from Wikipedia; in your guide's own words with Claude, Gemini or ChatGPT.</sub></td>
+<td valign="top"><img src="docs/img/screen-talk.jpg" alt="Talking to Jasper: a conversation about whether the Golden Pavilion's gold is real, with captions"><br><b>🎙️ Talk to your guide</b><br><sub>Jasper, a dry-witted English gentleman, or Celeste, a cool, elegant Englishwoman. With Gemini, ask anything out loud as you walk.</sub></td>
+<td valign="top"><img src="docs/img/screen-look.jpg" alt="What am I looking at? A photo of the Golden Pavilion, and Jasper's answer"><br><b>📷 What am I looking at?</b><br><sub>Point the camera at a building, a carving or a sign, and your guide tells you what it is and its story, read aloud.</sub></td>
+</tr>
+</table>
+
+<p align="center"><img src="docs/img/screen-tour.jpg" width="30%" alt="The tour's first stop, the Golden Pavilion, 29 metres away, with Listen and Walk there">&nbsp;&nbsp;<img src="docs/img/screen-connections.jpg" width="30%" alt="Your guide's settings: Jasper or Celeste, the name, the voice and Download tours now"></p>
+<p align="center"><sub>Tours download by themselves on Wi-Fi before you go, recorded in a natural English voice with Gemini, so they play like an audio guide with no signal.<br>Made-up people, trips, news, flights and answers throughout. Pictures: a travel adviser's own cover art.</sub></p>
+
+**Your keys, your choice.** Wayshelf is free and has no account of its own. The extras that need one (Claude, Gemini,
+ChatGPT, FlightAware) use your own, linked in **More › Connections**: your key stays on your phone, each service charges
+your own account or its free allowance, and nothing goes through anyone else.
+
+## 📚 Your life library
 
 <p align="center">
   <img src="docs/img/screen-memories.jpg" width="24%" align="top" alt="A shelf of travel memories, nine books with painted covers">
@@ -29,9 +66,9 @@ Explorers runs. It is an early version, and not in the Google Play store yet.
 
 Everything else here is the **source code**, to read, run or host yourself. All of it comes with no warranty or support.
 
-**[Android app](docs/ANDROID.md)** · **[User guide](docs/GUIDE.md)** · **[Privacy](docs/PRIVACY.md)** · **[Run it](#run-it)** · **[File format](FORMAT.md)** · **[Licence](#licence)**
+**[📱 Android app](docs/ANDROID.md)** · **[📖 User guide](docs/GUIDE.md)** · **[🔒 Privacy](docs/PRIVACY.md)** · **[🛠️ Run it](#run-it)** · **[🗂️ File format](FORMAT.md)** · **[⚖️ Licence](#licence)**
 
-## What it does
+## Everything it does
 
 ### Trips
 
@@ -90,8 +127,10 @@ it). Sharing by link, books made together, the local news and live flight status
 **If you host it for other people:**
 
 - `share.php`, `book.php` and `news.php` keep their files in `_wayshelf_shares`, `_wayshelf_books` and `_wayshelf_news`, beside the `wayshelf` folder. They
-  write an `.htaccess` there so Apache never serves them. **On any other web server, block those two folders yourself.**
+  write an `.htaccess` there so Apache never serves them. **On any other web server, block those folders yourself.**
   For nginx: `location ~ ^/_wayshelf_ { deny all; }`
+- `flight.php` passes a traveller's own FlightAware key on to FlightAware for one lookup and keeps nothing. The guide, Talk
+  and the camera go from the phone straight to Wikipedia and the AI services, with no part for the website.
 - The licence asks you to offer your users the source code of the version they are using. Put its address in `SOURCE_URL`
   in `app/app.js`, and a link appears at the foot of the app.
 - Put your own contact and privacy policy in `tools/build_help.py`. `docs/PRIVACY.md` says what the app sends and keeps, to
@@ -105,7 +144,9 @@ it). Sharing by link, books made together, the local news and live flight status
 - `docs/`: the user guide, the Android instructions and the privacy notes. The guide is made from `help/` by `tools/build_guide.py`.
 - `FORMAT.md`: the `.wayshelf` file, sharing, and how an adviser's software can send trips to Wayshelf.
 - `tests/`: they need `pip install playwright pillow` and Google Chrome. The two sharing tests also need PHP, named in
-  `WAYSHELF_PHP`. Run each on its own, for example `python tests/e2e_test.py`.
+  `WAYSHELF_PHP`. Run each on its own, for example `python tests/e2e_test.py`. `onroad_test.py`, `guide_test.py` and
+  `voice_test.py` cover the travel companion with every outside service stood in for, so they need no internet.
+- `tools/capture_new_screens.py`: the travel companion's screenshots, with made-up people and every service stood in for.
 
 A `.wayshelf` file holds someone's trips, photos and perhaps passport scans. Never attach a real one to an issue.
 
@@ -117,7 +158,7 @@ Wayshelf is free software: you can redistribute it and/or modify it under the te
 version 3, as published by the Free Software Foundation. It is distributed in the hope that it will be useful, but WITHOUT ANY
 WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See `LICENSE`.
 
-**The Wayshelf name and symbol, and the holiday photos and covers in `docs/img/`, are not covered by that licence**: all
+**The Wayshelf name and symbol, and the holiday photos, covers, screenshots and banner in `docs/img/`, are not covered by that licence**: all
 rights in them are reserved. If you publish a changed
 version, give it a name and icons of its own. `BRAND.md` says what you may do without asking.
 
