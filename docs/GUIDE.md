@@ -189,7 +189,20 @@ From the first day of the trip, the book moves to *Away now*. At the top of the 
 
 - **You are away now**, with **Today ›** to open the trip at today's day;
 - **Where you are**: the local time, how far ahead or behind your phone it is, and the weather now;
-- **Next stop**: the next place on your trip, its time, and the forecast for the day you arrive.
+- **Next stop**: the next place on your trip, its time, and the forecast for the day you arrive;
+- **What's next**: the next thing on your itinerary by the local clock, and where you sleep tonight, with its address, phone and booking reference, and **🗺️ Directions**.
+
+What's next is on your passport too. It goes by the times written on your bookings, such as *Departs 10:40* or *Check-in 3pm*.
+
+### Local news
+
+Tap **📰 Local news** under *What's next* (or on your passport) to see what could affect your travels where you are today:
+
+- **Weather to watch**: thunderstorms, heavy rain or snow, strong winds or great heat in the next three days, where you are and at your next stop;
+- **UK travel advice**: whether the Foreign Office advises against travel to the country or parts of it, and its latest update;
+- **Travel news**: the last few days' news of storms, strikes, protests, airports and roads there.
+
+It needs a signal, and sends only the name of the place (and its position, for the weather).
 
 When the last day has passed, the trip moves to *Memories* by itself, ready for your photos and diary.
 

@@ -37,6 +37,8 @@ Everything else here is the **source code**, to read, run or host yourself. All 
 
 - **Day by day**: flights, hotels, transfers and plans for every day, with booking references and links.
 - **While you are away**: where you are and where you go next, with the local time and the weather at both.
+- **What's next and local news**: the next thing on your itinerary and tonight's hotel, and a tap for the weather to watch,
+  the UK's travel advice and the news (storms, strikes, airports) where you are.
 - **Here and now**: the local time, weather and money of the place you are in, with a currency converter.
 - **Maps**: each journey as it went, flights airport to airport, then ferries, trains and roads.
 - **Travel documents**: photos of passports, visas and insurance in one place, with the date each runs out.
@@ -77,11 +79,11 @@ python -m http.server 8000 --bind 127.0.0.1 --directory dist
 Then open <http://127.0.0.1:8000/wayshelf/>.
 
 To use it on phones, put the two folders in `dist/` on a website with HTTPS (installing, and working with no signal, need
-it). Sharing by link and books made together also need PHP 8 on that website. Everything else works without it.
+it). Sharing by link, books made together and the local news also need PHP 8 on that website. Everything else works without it.
 
 **If you host it for other people:**
 
-- `share.php` and `book.php` keep their files in `_wayshelf_shares` and `_wayshelf_books`, beside the `wayshelf` folder. They
+- `share.php`, `book.php` and `news.php` keep their files in `_wayshelf_shares`, `_wayshelf_books` and `_wayshelf_news`, beside the `wayshelf` folder. They
   write an `.htaccess` there so Apache never serves them. **On any other web server, block those two folders yourself.**
   For nginx: `location ~ ^/_wayshelf_ { deny all; }`
 - The licence asks you to offer your users the source code of the version they are using. Put its address in `SOURCE_URL`

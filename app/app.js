@@ -704,6 +704,191 @@ function drawWeather(box, t) {
 }
 setInterval(function () { $$('.wxt[data-tz]').forEach(function (el) { el.textContent = clock(el.getAttribute('data-tz')); }); }, 20000);
 
+/* ---------- on the road: what's next on the trip, and the news where you are ----------
+   What's next: from the trip under way, the next thing in the itinerary by the clock where the day is (a time read from
+   an item's "when", such as "Departs 10:40" or "7.30pm"), and where you sleep tonight (the day's hotel, or the last one
+   booked in the same place). Nothing is asked of anyone for it.
+   Local news, only when tapped: the weather to watch for the next three days (Open-Meteo), the UK government's travel
+   advice for the country (GOV.UK, which answers the phone directly) and the news of the last few days that could
+   change plans (storms, strikes, protests, airports, roads), from Google News through news.php on the website, as news
+   sites do not answer a phone. Only the place's and country's names are sent, and its position to Open-Meteo. */
+function itemMinutes(it) {         // the time of day an item says it happens, in minutes, or null
+  var s = String(it.when || it.title || ''), m = s.match(/\b([01]?\d|2[0-3])[:.]([0-5]\d)\s*(am|pm)?\b/i), hr, mn, ap;
+  if (m) { hr = +m[1]; mn = +m[2]; ap = m[3]; }
+  else { m = s.match(/\b(1[0-2]|0?[1-9])\s*(am|pm)\b/i); if (!m) return null; hr = +m[1]; mn = 0; ap = m[2]; }
+  ap = String(ap || '').toLowerCase();
+  if (ap === 'pm' && hr < 12) hr += 12; if (ap === 'am' && hr === 12) hr = 0;
+  return hr * 60 + mn;
+}
+function nowIn(tz) {               // the date and the minute of the day where the trip is
+  try {
+    var p = {}; new Intl.DateTimeFormat('en-GB', { timeZone: tz || undefined, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .formatToParts(new Date()).forEach(function (x) { p[x.type] = x.value; });
+    return { d: p.year + '-' + p.month + '-' + p.day, m: +p.hour * 60 + +p.minute };
+  } catch (e) { var n = new Date(); return { d: today(), m: n.getHours() * 60 + n.getMinutes() }; }
+}
+function isStay(it) { return /^(hotel|accommodation)$/i.test(String(it.type || '')); }
+function dayGeo(t, d) { var n = d && placeOf(t, d); return n && t.places && t.places[n] ? t.places[n] : null; }
+/* the trip's next steps: [{label, it, d}], the next thing first, then tonight's stay */
+function whatsNext(t) {
+  var days = (t.days || []).filter(function (d) { return validDate(d.date); });
+  if (!days.length) return [];
+  var first = days.filter(function (d) { return d.date <= today(); }).pop() || days[0], g = dayGeo(t, first), now = nowIn(g && g.tz);
+  var di = -1; days.forEach(function (d, i) { if (d.date <= now.d) di = i; });
+  var dToday = di >= 0 && days[di].date === now.d ? days[di] : null, out = [];
+  if (dToday) {
+    var items = (dToday.items || []).filter(function (it) { return it.title || it.type; });
+    var timed = items.filter(function (it) { var m = itemMinutes(it); return m !== null && m >= now.m - 10 && !isStay(it); })
+      .sort(function (a, b) { return itemMinutes(a) - itemMinutes(b); });
+    var loose = items.filter(function (it) { return itemMinutes(it) === null && !isStay(it); });
+    if (timed.length) out.push({ label: 'Next', it: timed[0], d: dToday });
+    else if (loose.length && now.m < 17 * 60) out.push({ label: 'Today', it: loose[0], d: dToday });
+  }
+  // where you sleep tonight: today's hotel, or the last one booked in the place you are in now
+  if (dToday && dToday.date !== days[days.length - 1].date) {
+    var here = placeOf(t, dToday), stay = null;
+    for (var k = di; k >= 0 && !stay; k--) {
+      var s = (days[k].items || []).filter(isStay)[0];
+      if (s && (k === di || placeOf(t, days[k]) === here)) stay = { it: s, d: days[k] };
+      if (k < di && placeOf(t, days[k]) !== here) break;
+    }
+    if (stay) out.push({ label: 'Tonight', it: stay.it, d: stay.d });
+  }
+  if (!out.length || out[0].label === 'Tonight') {         // nothing more today: the first of the next day that has something
+    var nx = days.slice(di + 1).filter(function (d) { return (d.items || []).length || d.title; })[0];
+    if (nx) {
+      var it = (nx.items || []).slice().sort(function (a, b) { return (itemMinutes(a) === null ? 9999 : itemMinutes(a)) - (itemMinutes(b) === null ? 9999 : itemMinutes(b)); })[0];
+      var lab = nx.date === iso(new Date(new Date(now.d + 'T12:00:00').getTime() + 864e5)) ? 'Tomorrow' : niceDate(nx.date);
+      out.splice(out.length && out[0].label === 'Tonight' ? 0 : out.length, 0, { label: lab, it: it || { title: nx.title }, d: nx, dayOnly: !it });
+    }
+  }
+  return out.slice(0, 2);
+}
+function nextFacts(it) {           // the handful of lines worth having to hand on the way: address, phone, reference, check-in
+  var want = /address|phone|tel|reference|booking|confirmation|check.?in|check.?out|terminal|gate|meeting|pick.?up/i;
+  return (it.facts || []).filter(function (f) { return f && f[1] && want.test(f[0] || ''); }).slice(0, 3);
+}
+function mapsLink(it, t, d) {
+  var addr = (it.facts || []).filter(function (f) { return /address/i.test(f[0] || ''); })[0];
+  var q = addr ? addr[1] : [it.title, placeOf(t, d)].filter(Boolean).join(', ');
+  return q && !/^(flight|transfer|other)$/i.test(it.type || '') || addr ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q) : '';
+}
+function nextCardHTML(t) {
+  var steps = whatsNext(t);
+  if (!steps.length) return '';
+  return '<section class="nextup"><div class="nu-top"><p class="nu-head">⏭️ What\'s next</p><a class="link small" href="#/trip/' + h(t.id) + '/today">Today ›</a></div>'
+    + steps.map(function (s) {
+      var it = s.it, ty = String(it.type || '').toLowerCase(), ic = s.dayOnly ? icon('compass', 'ic type') : icon(TYPE_ICON[ty] || 'star', 'ic type');
+      var m = itemMinutes(it), facts = nextFacts(it), map = s.dayOnly ? '' : mapsLink(it, t, s.d), link = safeUrl(it.link);
+      var place = placeOf(t, s.d);
+      return '<div class="nu-step"><span class="nu-when' + (s.label === 'Tonight' ? ' night' : '') + '">' + h(s.label) + (s.label === 'Next' && m !== null ? ' · ' + ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + m % 60).slice(-2) : '') + '</span>'
+        + '<div class="nu-what">' + ic + '<b>' + h(it.title || (TYPES.filter(function (x) { return x[0] === ty; })[0] || [0, 'Plans'])[1]) + '</b></div>'
+        + (it.when || place ? '<p class="nu-meta">' + [it.when, place].filter(Boolean).map(h).join(' · ') + '</p>' : '')
+        + facts.map(function (f) { return '<p class="nu-fact"><span>' + h(f[0]) + '</span> ' + (/phone|tel/i.test(f[0]) ? '<a href="tel:' + h(String(f[1]).replace(/[^\d+]/g, '')) + '">' + h(f[1]) + '</a>' : h(f[1])) + '</p>'; }).join('')
+        + (map || link ? '<p class="nu-links">' + (map ? '<a href="' + h(map) + '" target="_blank" rel="noopener">🗺️ Directions</a>' : '') + (link ? '<a href="' + h(link) + '" target="_blank" rel="noopener">' + h(it.link_text || 'Booking') + ' ›</a>' : '') + '</p>' : '')
+        + '</div>';
+    }).join('') + '</section>';
+}
+/* where the news is for: the place the trip is in today, and its country */
+function newsWhere(t) {
+  var days = (t.days || []).filter(function (d) { return validDate(d.date) && d.date <= today(); }), d = days.pop();
+  var g = d && dayGeo(t, d), n = d && placeOf(t, d);
+  if (!g) return null;
+  var cc = ccOf(g);
+  return cc ? { cc: cc, country: landName(cc), place: String((g.n || n || '').split(',')[0]).trim(), lat: g.lat, lon: g.lon } : null;
+}
+function newsButton(t) { return newsWhere(t) ? '<button class="btn ghost small" data-news="' + h(t.id) + '">📰 Local news</button>' : ''; }
+var FCDO_ALERT = { avoid_all_but_essential_travel_to_parts: 'advises against all but essential travel to parts of the country',
+  avoid_all_travel_to_parts: 'advises against all travel to parts of the country',
+  avoid_all_but_essential_travel_to_whole_country: 'advises against all but essential travel to the whole country',
+  avoid_all_travel_to_whole_country: 'advises against all travel to the whole country' };
+var NEWS_KIND = [[/hurricane|typhoon|cyclone|storm|flood|rain|landslide|snow|heatwave|wildfire|fire\b|weather/i, '🌀'], [/earthquake|quake|tsunami|volcano|eruption/i, '🌋'],
+  [/strike|protest|unrest|riot|curfew|blockade|roadblock|demonstrat|march\b|clash/i, '✊'], [/airport|flight|airline|plane|runway/i, '✈️'],
+  [/road|highway|bridge|train|rail|bus\b|ferry|port\b|border|traffic/i, '🚧'], [/outbreak|virus|dengue|cholera|health/i, '🩺'], [/travel|tourist|visitor/i, '🧳']];
+function newsKind(title) { for (var i = 0; i < NEWS_KIND.length; i++) if (NEWS_KIND[i][0].test(title)) return NEWS_KIND[i][1]; return '📰'; }
+function agoOf(isoTime) {
+  var s = (Date.now() - new Date(isoTime).getTime()) / 1000; if (!(s >= 0)) return '';
+  return s < 3600 ? Math.max(1, Math.round(s / 60)) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + (Math.round(s / 86400) === 1 ? ' day ago' : ' days ago');
+}
+var FCDO_INDEX = null;
+function fcdoSlug(cc) {            // the GOV.UK page for a country: its name, or one of the names it goes by
+  var name = plain(landName(cc)), get = FCDO_INDEX ? Promise.resolve(FCDO_INDEX)
+    : fetch('https://www.gov.uk/api/content/foreign-travel-advice').then(function (r) { return r.ok ? r.json() : {}; }).then(function (j) {
+      FCDO_INDEX = ((j.links && j.links.children) || []).map(function (k) { var c = (k.details && k.details.country) || {}; return { slug: c.slug, names: [c.name].concat(c.synonyms || []).filter(Boolean).map(plain) }; });
+      return FCDO_INDEX;
+    });
+  return get.then(function (l) {
+    var hit = l.filter(function (x) { return x.names.indexOf(name) >= 0; })[0] || l.filter(function (x) { return x.names.some(function (n) { return n.indexOf(name) >= 0 || name.indexOf(n) >= 0; }); })[0];
+    return hit ? hit.slug : '';
+  });
+}
+function weatherWatch(w) {         // the next three days' weather that could change plans
+  var out = [], d = w && w.daily; if (!d) return out;
+  d.time.slice(0, 3).forEach(function (day, i) {
+    var c = d.weather_code[i], g = d.wind_gusts_10m_max ? d.wind_gusts_10m_max[i] : 0, p = d.precipitation_sum ? d.precipitation_sum[i] : 0, tx = d.temperature_2m_max[i];
+    var why = [];
+    if (c >= 95) why.push('⛈️ Thunderstorms');
+    else if (c === 65 || c === 82 || p >= 30) why.push('🌧️ Heavy rain' + (p ? ' (' + Math.round(p) + ' mm)' : ''));
+    if (c === 75 || c === 86) why.push('❄️ Heavy snow');
+    if (g >= 60) why.push('💨 Strong winds, gusts to ' + Math.round(g) + ' km/h');
+    if (tx >= 38) why.push('🌡️ Very hot, up to ' + Math.round(tx) + '°C');
+    if (why.length) out.push({ d: day, why: why });
+  });
+  return out;
+}
+function newsSheet(t) {
+  var w = newsWhere(t), s = $('#sheet'); if (!w || !s) return;
+  s.innerHTML = '<div class="sheet-in news-sheet"><h3>📰 ' + h(w.place && w.place !== w.country ? w.place + ', ' + w.country : w.country) + ' today</h3>'
+    + '<p class="small">What could affect your travels: the weather, the official advice and the latest news.</p>'
+    + '<section id="nwWx"><h4>Weather to watch</h4><p class="small nw-wait">Looking…</p></section>'
+    + '<section id="nwGov"><h4>' + flagOf('GB') + ' UK travel advice</h4><p class="small nw-wait">Looking…</p></section>'
+    + '<section id="nwNews"><h4>Travel news</h4><p class="small nw-wait">Looking…</p></section>'
+    + '<p class="small nw-foot">Only the name of the place, and its position for the weather, are sent to find these: the weather from Open-Meteo, the advice from GOV.UK and the news from Google News, through this website.</p>'
+    + '<button class="link" id="nwClose">Close</button></div>';
+  s.hidden = false;
+  $('#nwClose').onclick = function () { s.hidden = true; s.innerHTML = ''; };
+  function fill(id, html) { var el = $('#' + id, s); if (el) el.innerHTML = el.firstElementChild.outerHTML + html; }
+  if (!navigator.onLine) { ['nwWx', 'nwGov', 'nwNews'].forEach(function (id) { fill(id, '<p class="small">No signal just now. Try again when you have one.</p>'); }); return; }
+  // the weather: where you are, and the next stop if it is another place
+  var spots = [{ n: w.place || w.country, lat: w.lat, lon: w.lon }];
+  var nextDay = (t.days || []).filter(function (d) { return validDate(d.date) && d.date > today() && d.date <= iso(new Date(Date.now() + 2 * 864e5)) && dayGeo(t, d) && km(dayGeo(t, d), w) > 30; })[0];
+  if (nextDay) { var ng = dayGeo(t, nextDay); spots.push({ n: String(ng.n || placeOf(t, nextDay)).split(',')[0], lat: ng.lat, lon: ng.lon }); }
+  fetch('https://api.open-meteo.com/v1/forecast?latitude=' + spots.map(function (x) { return x.lat; }).join(',') + '&longitude=' + spots.map(function (x) { return x.lon; }).join(',')
+    + '&daily=weather_code,temperature_2m_max,precipitation_sum,wind_gusts_10m_max&timezone=auto&forecast_days=3')
+    .then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      if (!j) throw 0;
+      var all = (Array.isArray(j) ? j : [j]).map(function (x, i) { return { n: spots[i].n, l: weatherWatch(x) }; });
+      var bad = all.filter(function (x) { return x.l.length; });
+      fill('nwWx', bad.length ? bad.map(function (x) {
+        return x.l.map(function (y) { return '<p class="nw-warn"><b>' + h(x.n) + ', ' + h(y.d === today() ? 'today' : y.d === iso(new Date(Date.now() + 864e5)) ? 'tomorrow' : niceDate(y.d)) + ':</b> ' + y.why.map(h).join(' · ') + '</p>'; }).join('');
+      }).join('') : '<p class="nw-ok">✓ Nothing severe forecast for the next three days in ' + h(all.map(function (x) { return x.n; }).join(' or ')) + '.</p>');
+    }).catch(function () { fill('nwWx', '<p class="small">The forecast could not be reached just now.</p>'); });
+  // the UK government's advice: any warning against travel, and what changed last
+  fcdoSlug(w.cc).then(function (slug) {
+    if (!slug) { fill('nwGov', '<p class="small">GOV.UK has no travel advice page for ' + h(w.country) + '.</p>'); return; }
+    return fetch('https://www.gov.uk/api/content/foreign-travel-advice/' + encodeURIComponent(slug)).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      if (!j) throw 0;
+      var dt = j.details || {}, al = (dt.alert_status || []).map(function (a) { return FCDO_ALERT[a]; }).filter(Boolean);
+      var when = j.public_updated_at ? niceDate(String(j.public_updated_at).slice(0, 10)) : '';
+      fill('nwGov', (al.length ? al.map(function (a) { return '<p class="nw-warn">⚠️ The FCDO ' + h(a) + '.</p>'; }).join('') : '<p class="nw-ok">✓ No warning against travel to ' + h(w.country) + '.</p>')
+        + (dt.change_description ? '<p class="small"><b>Latest update' + (when ? ', ' + h(when) : '') + ':</b> ' + h(String(dt.change_description).trim()) + '</p>' : '')
+        + '<p class="small"><a href="https://www.gov.uk/foreign-travel-advice/' + h(slug) + '" target="_blank" rel="noopener">Read the full advice on GOV.UK ›</a></p>');
+    });
+  }).catch(function () { fill('nwGov', '<p class="small">The travel advice could not be reached just now.</p>'); });
+  // the news, through the website
+  fetch('news.php?c=' + encodeURIComponent(w.country) + '&p=' + encodeURIComponent(w.place || ''), { cache: 'no-store' })
+    .then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      if (!j || !j.items) throw 0;
+      fill('nwNews', j.items.length ? '<ul class="nw-list">' + j.items.slice(0, 12).map(function (x) {
+        return '<li><span class="nw-k">' + newsKind(x.t) + '</span><a href="' + h(safeUrl(x.u)) + '" target="_blank" rel="noopener">' + h(x.t) + '</a><small>' + [x.s, x.d ? agoOf(x.d) : ''].filter(Boolean).map(h).join(' · ') + '</small></li>';
+      }).join('') + '</ul>' : '<p class="nw-ok">✓ No news in the last few days of storms, strikes, protests or travel trouble in ' + h(w.place || w.country) + '.</p>');
+    }).catch(function () { fill('nwNews', '<p class="small">The news could not be reached just now' + (location.protocol === 'https:' ? '' : ': it needs the website') + '. Try again in a while.</p>'); });
+}
+document.addEventListener('click', function (ev) {
+  var b = ev.target.closest && ev.target.closest('[data-news]'); if (!b) return;
+  DB.get('trips', b.getAttribute('data-news')).then(function (t) { if (t) newsSheet(t); });
+});
+
 /* ---------- the views ---------- */
 var view = $('#view');
 function show(html, after) {
@@ -961,7 +1146,7 @@ function awayBanner(away) {
   if (!away.length) return '';
   var t = away[0];
   return '<a class="today" href="#/trip/' + h(t.id) + '/today"><span class="big">🧭</span><span><b>You are away now</b><br>' + h(t.title || 'Your trip') + '</span><span class="go">Today ›</span></a>'
-    + '<div class="wx" hidden data-wx-trip="' + h(t.id) + '"></div>';
+    + '<div class="wx" hidden data-wx-trip="' + h(t.id) + '"></div>' + nextCardHTML(t) + (newsButton(t) ? '<p class="nu-news">' + newsButton(t) + '</p>' : '');
 }
 function wireWeather(away) {
   away.slice(0, 1).forEach(function (t) {
@@ -1713,7 +1898,7 @@ function passportView() {
         if (gs.length) here = { cc: ccOf(gs[gs.length - 1]), sights: WONDERS.concat(whs).filter(function (s) { return typeof s.lat === 'number' && gs.some(function (g) { return km(g, s) < 25; }); }) };
       }
       var todayCard = here && here.cc ? '<section class="pp-today"><p><b>📷 You are in ' + flagOf(here.cc) + ' ' + h(landName(here.cc)) + ' today.</b> Add your photos as you go.</p><div class="row-btns">'
-        + '<button class="btn small" data-tp="cc-' + here.cc + '">Photos of ' + h(landName(here.cc)) + (picsOf(me, 'cc-' + here.cc).length ? ' (' + picsOf(me, 'cc-' + here.cc).length + ')' : '') + '</button>'
+        + '<button class="btn small" data-tp="cc-' + here.cc + '">Photos of ' + h(landName(here.cc)) + (picsOf(me, 'cc-' + here.cc).length ? ' (' + picsOf(me, 'cc-' + here.cc).length + ')' : '') + '</button>' + newsButton(away)
         + here.sights.slice(0, 6).map(function (s) { return '<button class="btn ghost small" data-tp="' + h(s.id) + '">' + h(s.n) + (picsOf(me, s.id).length ? ' (' + picsOf(me, s.id).length + ')' : '') + '</button>'; }).join('') + '</div></section>' : '';
       // the cover, like a real passport, with the badges earned pinned to it
       var pins = [];
@@ -1728,7 +1913,7 @@ function passportView() {
       earned += (contTier ? 1 : 0) + colRows.filter(function (x) { return x.tier; }).length;
       var rankNow = titleOf(places);
       cover = passportCover(name, rankNow, pins);
-      show(brandbar() + '<main class="passport">' + todayCard + cover + id.replace('__EARNED__', earned) + map + stamps + badges + cols + colsPage + '<p class="small center" id="ppNote"></p>'
+      show(brandbar() + '<main class="passport">' + (away ? nextCardHTML(away) : '') + todayCard + cover + id.replace('__EARNED__', earned) + map + stamps + badges + cols + colsPage + '<p class="small center" id="ppNote"></p>'
         + inviteCard('Invite family and friends to keep their own passport: who has been where, and who will be first to 100 places?') + '</main>', function () {
         tabbar('trips');
         var sel = $('#ppHome'); if (sel) sel.onchange = function () { me.home = sel.value; savePassport(me).then(draw); };

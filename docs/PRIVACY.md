@@ -23,10 +23,15 @@ The phone contacts these directly. Like any website, they see its internet addre
 | [OpenStreetMap](https://www.openstreetmap.org) | Map pictures | The parts of the map you look at |
 | Photon and Nominatim (OpenStreetMap searches) | Places Open-Meteo does not know | The place's name |
 | [ExchangeRate-API](https://www.exchangerate-api.com) | The day's exchange rates | The currency only |
+| [GOV.UK](https://www.gov.uk/foreign-travel-advice) | Travel advice, when you tap *Local news* | The country's name |
 
 **Your location** is used only if you tap *Show the local time, weather and money where you are* and the phone gives its
 permission. While it is on, your position goes to Nominatim, to name the place, and to Open-Meteo, for its weather and time
 zone, about every half hour while you use the app.
+
+**Local news** asks only when you tap it. The phone sends the place's position to Open-Meteo for the weather to watch, and the
+country's name to GOV.UK. For the news, it sends the names of the place and its country to the website's `news.php`, which asks
+Google News and keeps the headlines for half an hour, so the website sees those names but nothing about who asked.
 
 ## Sharing
 
