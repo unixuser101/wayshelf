@@ -39,6 +39,8 @@ Everything else here is the **source code**, to read, run or host yourself. All 
 - **While you are away**: where you are and where you go next, with the local time and the weather at both.
 - **What's next and local news**: the next thing on your itinerary and tonight's hotel, and a tap for the weather to watch,
   the UK's travel advice and the news (storms, strikes, airports) where you are.
+- **Flights on the day**: a Live status link for every flight, and with your own free FlightAware key (More, Connections)
+  its gate, delays and baggage belt right in What's next.
 - **Here and now**: the local time, weather and money of the place you are in, with a currency converter.
 - **Maps**: each journey as it went, flights airport to airport, then ferries, trains and roads.
 - **Travel documents**: photos of passports, visas and insurance in one place, with the date each runs out.
@@ -79,7 +81,7 @@ python -m http.server 8000 --bind 127.0.0.1 --directory dist
 Then open <http://127.0.0.1:8000/wayshelf/>.
 
 To use it on phones, put the two folders in `dist/` on a website with HTTPS (installing, and working with no signal, need
-it). Sharing by link, books made together and the local news also need PHP 8 on that website. Everything else works without it.
+it). Sharing by link, books made together, the local news and live flight status also need PHP 8 (with curl) on that website. Everything else works without it.
 
 **If you host it for other people:**
 

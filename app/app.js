@@ -780,12 +780,14 @@ function nextCardHTML(t) {
     + steps.map(function (s) {
       var it = s.it, ty = String(it.type || '').toLowerCase(), ic = s.dayOnly ? icon('compass', 'ic type') : icon(TYPE_ICON[ty] || 'star', 'ic type');
       var m = itemMinutes(it), facts = nextFacts(it), map = s.dayOnly ? '' : mapsLink(it, t, s.d), link = safeUrl(it.link);
-      var place = placeOf(t, s.d);
+      var place = placeOf(t, s.d), fno = ty === 'flight' && !s.dayOnly ? flightNumber(it) : '';
+      if (fno) map = '';                                   // a flight's way is its live status, not directions
       return '<div class="nu-step"><span class="nu-when' + (s.label === 'Tonight' ? ' night' : '') + '">' + h(s.label) + (s.label === 'Next' && m !== null ? ' · ' + ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + m % 60).slice(-2) : '') + '</span>'
         + '<div class="nu-what">' + ic + '<b>' + h(it.title || (TYPES.filter(function (x) { return x[0] === ty; })[0] || [0, 'Plans'])[1]) + '</b></div>'
         + (it.when || place ? '<p class="nu-meta">' + [it.when, place].filter(Boolean).map(h).join(' · ') + '</p>' : '')
         + facts.map(function (f) { return '<p class="nu-fact"><span>' + h(f[0]) + '</span> ' + (/phone|tel/i.test(f[0]) ? '<a href="tel:' + h(String(f[1]).replace(/[^\d+]/g, '')) + '">' + h(f[1]) + '</a>' : h(f[1])) + '</p>'; }).join('')
-        + (map || link ? '<p class="nu-links">' + (map ? '<a href="' + h(map) + '" target="_blank" rel="noopener">🗺️ Directions</a>' : '') + (link ? '<a href="' + h(link) + '" target="_blank" rel="noopener">' + h(it.link_text || 'Booking') + ' ›</a>' : '') + '</p>' : '')
+        + (fno && connKey('flightaware') && s.d.date <= iso(new Date(Date.now() + 864e5)) ? '<div class="fl-box" data-flight="' + h(fno) + '" data-day="' + h(s.d.date) + '"></div>' : '')
+        + (map || link || fno ? '<p class="nu-links">' + (fno ? '<a href="' + h(liveLink(fno)) + '" target="_blank" rel="noopener">✈️ Live status</a>' : '') + (map ? '<a href="' + h(map) + '" target="_blank" rel="noopener">🗺️ Directions</a>' : '') + (link ? '<a href="' + h(link) + '" target="_blank" rel="noopener">' + h(it.link_text || 'Booking') + ' ›</a>' : '') + '</p>' : '')
         + '</div>';
     }).join('') + '</section>';
 }
@@ -884,6 +886,101 @@ function newsSheet(t) {
       }).join('') + '</ul>' : '<p class="nw-ok">✓ No news in the last few days of storms, strikes, protests or travel trouble in ' + h(w.place || w.country) + '.</p>');
     }).catch(function () { fill('nwNews', '<p class="small">The news could not be reached just now' + (location.protocol === 'https:' ? '' : ': it needs the website') + '. Try again in a while.</p>'); });
 }
+
+/* ---------- connections: optional services a traveller links with their own key (More, Connections) ----------
+   Wayshelf is free and needs no account, so a service that wants one is the traveller's own: they sign up, paste their
+   key here, and it stays on this phone (localStorage "ws-key-<id>"), sent only with that service's own questions. Each
+   entry says what it adds, how to get a key and how to check it; a new service is one more entry. */
+var CONNECTIONS = [
+  { id: 'flightaware', icon: '✈️', name: 'FlightAware', adds: 'Live flight status in What\'s next: the gate, terminal, delays and baggage belt for each flight on the day it flies.',
+    how: 'Sign up for the free <b>Personal</b> tier of FlightAware AeroAPI. It asks for a card, but up to $5 of lookups a month are free, more than a traveller\'s own flights use. Then copy your key from <b>My AeroAPI › API Keys</b>.',
+    signup: 'https://www.flightaware.com/aeroapi/', test: function (key) { return flightStatus('BA1', today(), key, true); },
+    without: 'Without it, each flight still has a ✈️ Live status link to its page on FlightAware.' }
+];
+function connKey(id) { try { return localStorage.getItem('ws-key-' + id) || ''; } catch (e) { return ''; } }
+function setConnKey(id, k) { try { if (k) localStorage.setItem('ws-key-' + id, k); else localStorage.removeItem('ws-key-' + id); } catch (e) {} }
+function connectionsHTML() {
+  return '<h2>Connections</h2><div class="card conns"><p class="small">Optional extras from other services. Each needs your own free account with them: your key stays on this phone and is sent only with that service\'s own lookups.</p>'
+    + CONNECTIONS.map(function (c) {
+      var k = connKey(c.id);
+      return '<section class="conn" data-conn="' + c.id + '"><h3>' + c.icon + ' ' + h(c.name) + (k ? ' <span class="chip booked">Linked</span>' : '') + '</h3><p>' + h(c.adds) + '</p>'
+        + (k ? '<p class="small">Linked with your key ending <b>' + h(k.slice(-4)) + '</b>.</p><p class="row-btns"><button class="btn ghost small" data-conn-test="' + c.id + '">Check it works</button> <button class="link danger" data-conn-off="' + c.id + '">Remove the key</button></p>'
+          : '<p class="small">' + c.how + ' <a href="' + h(c.signup) + '" target="_blank" rel="noopener">Sign up ›</a></p>'
+            + '<div class="col-add"><input type="password" autocomplete="off" spellcheck="false" placeholder="Paste your ' + h(c.name) + ' key" data-conn-key="' + c.id + '"><button class="btn small" data-conn-save="' + c.id + '">Link</button></div>'
+            + (c.without ? '<p class="small">' + h(c.without) + '</p>' : ''))
+        + '<p class="small conn-note" data-conn-note="' + c.id + '" hidden></p></section>';
+    }).join('') + '</div>';
+}
+function wireConnections(redraw) {
+  function note(id, msg, bad) { var n = $('[data-conn-note="' + id + '"]'); if (n) { n.hidden = false; n.className = 'small conn-note' + (bad ? ' bad' : ' good'); n.innerHTML = msg; } }
+  function check(c, key) {
+    note(c.id, 'Checking…');
+    return c.test(key).then(function () { note(c.id, '✓ ' + h(c.name) + ' answered: it works.'); return true; },
+      function (e) { note(c.id, h(e && e.message || 'It did not work.'), true); return false; });
+  }
+  $$('[data-conn-save]').forEach(function (b) {
+    b.onclick = function () {
+      var c = CONNECTIONS.filter(function (x) { return x.id === b.dataset.connSave; })[0], inp = $('[data-conn-key="' + c.id + '"]'), k = (inp.value || '').trim();
+      if (!k) { inp.focus(); return; }
+      check(c, k).then(function (ok) { if (ok) { setConnKey(c.id, k); redraw(); } });
+    };
+  });
+  $$('[data-conn-test]').forEach(function (b) { b.onclick = function () { var c = CONNECTIONS.filter(function (x) { return x.id === b.dataset.connTest; })[0]; check(c, connKey(c.id)); }; });
+  $$('[data-conn-off]').forEach(function (b) { b.onclick = function () { if (confirm('Remove your key from this phone? You can paste it again at any time.')) { setConnKey(b.dataset.connOff, ''); redraw(); } }; });
+}
+
+/* ---------- flights: a Live status link for every flight, and with a FlightAware key the gate, delay and belt ---------- */
+function flightNumber(it) {        // "UX55", "BA2156": from the flight's legs and lines, then its title
+  var sure = (it.legs || []).map(function (l) { return l.flight; })
+    .concat((it.facts || []).filter(function (f) { return /flight/i.test(f[0] || ''); }).map(function (f) { return f[1]; }));
+  var all = sure.concat([it.title, it.when]);
+  for (var i = 0; i < all.length; i++) {
+    var s = String(all[i] || '').toUpperCase(), m = s.match(/\b([A-Z]{2})\s?(\d{1,4})\b/) || (i < sure.length ? s.match(/\b([A-Z]\d|\d[A-Z])\s?(\d{1,4})\b/) : null);
+    if (m) return m[1] + m[2];
+  }
+  return '';
+}
+function liveLink(no) { return 'https://www.flightaware.com/live/flight/' + encodeURIComponent(no); }
+var FLIGHT_SEEN = {};
+/* the flight's status from FlightAware, through flight.php with the traveller's key (kept 10 minutes on the phone) */
+function flightStatus(no, day, key, fresh) {
+  var k = no + '|' + day, was = FLIGHT_SEEN[k];
+  if (!fresh && was && Date.now() - was.at < 10 * 60e3) return Promise.resolve(was.f);
+  if (!navigator.onLine) return Promise.reject(new Error('No signal just now.'));
+  return fetch('flight.php?f=' + encodeURIComponent(no) + '&d=' + encodeURIComponent(day || ''), { cache: 'no-store', headers: { 'X-Wayshelf-Key': key } })
+    .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); }, function () { throw new Error('The website could not be reached just now.'); })
+    .then(function (x) {
+      if (x.ok && x.j.flight) { FLIGHT_SEEN[k] = { at: Date.now(), f: x.j.flight }; return x.j.flight; }
+      if (x.status === 404 && x.j.error === 'none') { if (fresh) return null; throw new Error(x.j.why || 'FlightAware has no such flight that day.'); }
+      throw new Error(x.j.error === 'key' ? 'FlightAware did not accept that key. Check you copied all of it.' : x.j.why || x.j.error || 'FlightAware could not answer just now.');
+    });
+}
+function clockAt(isoTime, tz) {
+  if (!isoTime) return '';
+  try { return new Intl.DateTimeFormat('en-GB', { timeZone: tz || undefined, hour: '2-digit', minute: '2-digit' }).format(new Date(isoTime)); } catch (e) { return ''; }
+}
+function flightLine(f) {
+  var o = f.out || {}, i = f.in || {}, tzO = f.from && f.from.tz, tzI = f.to && f.to.tz;
+  var late = f.delay_out != null ? Math.round(f.delay_out / 60) : null, lateIn = f.delay_in != null ? Math.round(f.delay_in / 60) : null;
+  var cls = f.cancelled ? 'bad' : (late || 0) >= 15 || (lateIn || 0) >= 15 ? 'warn' : 'good';
+  var said = f.cancelled ? 'Cancelled' : f.diverted ? 'Diverted' : f.status || (late >= 15 ? 'Delayed' : 'On time');
+  var dep = o.actual ? 'Left ' + clockAt(o.actual, tzO) : o.est && o.est !== o.sched ? 'Now leaves ' + clockAt(o.est, tzO) + ' <s>' + clockAt(o.sched, tzO) + '</s>' : o.sched ? 'Leaves ' + clockAt(o.sched, tzO) : '';
+  var arr = i.actual ? 'Landed ' + clockAt(i.actual, tzI) : i.est ? 'Due ' + clockAt(i.est, tzI) + (i.sched && i.est !== i.sched ? ' <s>' + clockAt(i.sched, tzI) + '</s>' : '') : i.sched ? 'Due ' + clockAt(i.sched, tzI) : '';
+  var at = function (t, g) { return [t ? 'Terminal ' + h(t) : '', g ? 'Gate <b>' + h(g) + '</b>' : ''].filter(Boolean).join(' · '); };
+  return '<div class="fl-live ' + cls + '"><p class="fl-said">' + h(said) + (late >= 5 && !o.actual ? ' · ' + late + ' min late' : '') + '</p>'
+    + '<p>🛫 ' + h((f.from && (f.from.city || f.from.code)) || '') + ': ' + dep + (at(f.terminal_out, f.gate_out) ? ' · ' + at(f.terminal_out, f.gate_out) : '') + '</p>'
+    + '<p>🛬 ' + h((f.to && (f.to.city || f.to.code)) || '') + ': ' + arr + (at(f.terminal_in, f.gate_in) ? ' · ' + at(f.terminal_in, f.gate_in) : '') + (f.baggage ? ' · Bags: belt <b>' + h(f.baggage) + '</b>' : '') + '</p>'
+    + (f.progress > 0 && f.progress < 100 ? '<div class="fl-bar"><i style="width:' + f.progress + '%"></i></div>' : '')
+    + '<p class="small">From FlightAware · ' + h(new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })) + '</p></div>';
+}
+function fillFlights(root) {
+  var key = connKey('flightaware'); if (!key) return;
+  $$('[data-flight]', root || document).forEach(function (el) {
+    el.innerHTML = '<p class="small">Looking up ' + h(el.dataset.flight) + ' on FlightAware…</p>';
+    flightStatus(el.dataset.flight, el.dataset.day, key).then(function (f) { el.innerHTML = f ? flightLine(f) : ''; },
+      function (e) { el.innerHTML = '<p class="small">' + h(e.message) + '</p>'; });
+  });
+}
 document.addEventListener('click', function (ev) {
   var b = ev.target.closest && ev.target.closest('[data-news]'); if (!b) return;
   DB.get('trips', b.getAttribute('data-news')).then(function (t) { if (t) newsSheet(t); });
@@ -894,7 +991,7 @@ var view = $('#view');
 function show(html, after) {
   view.innerHTML = html; fillPhotos(view);
   if (after) after();
-  fillHere();
+  fillHere(); fillFlights(view);
 }
 function owner() { try { return localStorage.getItem('ws-owner') || ''; } catch (e) { return ''; } }
 
@@ -2649,6 +2746,8 @@ function itemHTML(it) {
   var ic = icon(TYPE_ICON[String(it.type || '').toLowerCase()] || 'star', 'ic type');
   var facts = (it.facts || []).map(function (f) { return '<p class="fact">' + (f[0] ? '<strong>' + h(f[0]) + ':</strong> ' : '') + h(f[1]) + '</p>'; }).join('');
   var link = safeUrl(it.link) ? '<p class="fact"><a href="' + h(safeUrl(it.link)) + '" target="_blank" rel="noopener">' + h(it.link_text || 'More details') + '</a></p>' : '';
+  var fno = String(it.type || '').toLowerCase() === 'flight' ? flightNumber(it) : '';
+  if (fno) link += '<p class="fact"><a href="' + h(liveLink(fno)) + '" target="_blank" rel="noopener">✈️ Live status of ' + h(fno) + '</a></p>';
   var typeName = (TYPES.filter(function (x) { return x[0] === it.type; })[0] || [0, it.type || ''])[1];
   var st = it.status && it.status.length > 1 ? '<span class="chip ' + h(it.status[0]) + '">' + h(it.status[1]) + '</span>' : '';
   facts += (it.legs || []).map(function (l) {        // a flight's legs, airport to airport (FORMAT.md, "Flight legs")
@@ -3013,12 +3112,13 @@ function moreView() {
       }).join('') + '</div>' : '')
       + (fs.length ? '<h2>Your travel advisers</h2><div class="card">' + fs.map(function (f) { return '<p><b>' + h(f.brand.name) + '</b><br><span class="small">Their trips update by themselves' + (f.checked ? ' · last checked ' + h(new Date(f.checked).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : '') + '</span></p>'; }).join('')
         + '<button class="btn ghost" data-act="check-now">Check for changes now</button></div>' : '')
+      + connectionsHTML()
       + '<h2>Your name</h2><div class="card">' + field('Shown on your shelf', '_owner', owner(), { ph: 'e.g. James and Emma' }) + '</div>'
       + '<h2>Backup</h2><div class="card"><p>Your trips, documents and passport live only on this phone. Save a backup now and then, and keep it somewhere safe, such as your Google Drive.</p>'
       + '<button class="btn" data-act="backup">Save a backup</button> <button class="btn ghost" data-act="import">Restore or open a file</button>'
       + '<p class="small">' + r[1].length + (r[1].length === 1 ? ' book' : ' books') + (used ? ' · ' + used + ' used on this phone' : '') + (r[2] === true ? ' · kept safe by the phone' : '') + '</p></div>'
       + '<h2>About</h2><div class="card"><p><b>Wayshelf</b>, your life\'s library. Every holiday and every celebration is a book on your shelf. Everything you add stays on this phone; nothing is sent anywhere. Weather and local times come from Open-Meteo, maps from OpenStreetMap.</p><p class="small">Version ' + h(BUILD) + '</p></div>'
-      + credits() + '</main>', function () { tabbar('more'); });
+      + credits() + '</main>', function () { tabbar('more'); wireConnections(function () { moreView().then(function () { var c = $('.conns'); if (c) c.scrollIntoView(); }); }); });
   });
 }
 

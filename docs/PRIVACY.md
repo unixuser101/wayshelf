@@ -33,6 +33,11 @@ zone, about every half hour while you use the app.
 country's name to GOV.UK. For the news, it sends the names of the place and its country to the website's `news.php`, which asks
 Google News and keeps the headlines for half an hour, so the website sees those names but nothing about who asked.
 
+**Connections** (More, Connections) are optional services you link with your own account and key, such as FlightAware for
+live flight status. The key is kept on your phone only. To look a flight up, the phone sends the flight number, its day and
+your key to the website's `flight.php`, which asks FlightAware with your key and keeps nothing, not even the key. FlightAware
+counts the lookup against your own account.
+
 ## Sharing
 
 - **By link**: books are locked on the phone before they leave it. The website keeps the locked copy for 7, 30 or 90 days, or

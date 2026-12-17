@@ -485,3 +485,17 @@ details.pp-land ul{border:0;border-top:1px solid var(--soft);border-radius:0 0 1
 .nw-list small{grid-column:2;color:var(--muted);font-size:12px;margin-top:2px}
 .nw-k{font-size:16px;line-height:1.3}
 .nw-foot{margin-top:16px;color:var(--muted)}
+/* flights: their live status in What's next */
+.fl-box:empty{display:none}
+.fl-live{margin:8px 0 2px 28px;padding:8px 10px;border-radius:8px;background:#eef8f3;border-left:4px solid #2b8a57;font-size:13px}
+.fl-live.warn{background:#fff4e5;border-left-color:#e08a00}.fl-live.bad{background:#fdecec;border-left-color:#b42318}
+.fl-live p{margin:2px 0;overflow-wrap:anywhere}.fl-live s{color:var(--muted)}
+.fl-said{font:700 14px/1.3 var(--head);color:var(--navy)}
+.fl-bar{height:4px;background:#d9e4e8;border-radius:4px;margin:6px 0 2px;overflow:hidden}.fl-bar i{display:block;height:100%;background:var(--accent)}
+.fl-box > .small{margin:6px 0 0 28px}
+/* connections in More */
+.conn{padding:10px 0;border-top:1px solid var(--line)}.conn:first-of-type{border-top:0}
+.conn h3{margin:0 0 4px;font-size:16px;display:flex;align-items:center;gap:8px}
+.conn p{margin:4px 0}
+.conn input{min-width:0}
+.conn-note.good{color:#2b6e3f}.conn-note.bad{color:#b42318}

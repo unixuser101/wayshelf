@@ -194,6 +194,14 @@ From the first day of the trip, the book moves to *Away now*. At the top of the 
 
 What's next is on your passport too. It goes by the times written on your bookings, such as *Departs 10:40* or *Check-in 3pm*.
 
+### Flights on the day
+
+Every flight in *What's next* and in the itinerary has **✈️ Live status**, which opens that flight on FlightAware, with its gate and any delay. Wayshelf finds the flight number on the booking, such as *UX55* or *BA2156*.
+
+To see the status right on the card, link your own FlightAware account in **More** › **Connections**: sign up for the free Personal tier of FlightAware AeroAPI, copy your key from *My AeroAPI › API Keys*, paste it in and tap **Link**. From then on, on the day you fly and the day before, *What's next* shows whether the flight is on time or late, the new times, the terminal and gate, and the baggage belt when you land.
+
+> FlightAware asks for a card when you sign up, but up to $5 of lookups a month are free, far more than your own flights use. Your key stays on your phone, and you can remove it in Connections at any time.
+
 ### Local news
 
 Tap **📰 Local news** under *What's next* (or on your passport) to see what could affect your travels where you are today:
