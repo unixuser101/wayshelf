@@ -121,10 +121,10 @@ var DB = {
   open: function () {
     if (DB.db) return Promise.resolve(DB.db);
     return new Promise(function (ok, fail) {
-      var r = indexedDB.open('wayshelf', 2);           // 2: the traveller's passport
+      var r = indexedDB.open('wayshelf', 3);           // 2: the traveller's passport; 3: the guides
       r.onupgradeneeded = function () {
         var db = r.result;
-        ['trips', 'photos', 'docs', 'passport'].forEach(function (s) { if (!db.objectStoreNames.contains(s)) db.createObjectStore(s, { keyPath: 'id' }); });
+        ['trips', 'photos', 'docs', 'passport', 'guides'].forEach(function (s) { if (!db.objectStoreNames.contains(s)) db.createObjectStore(s, { keyPath: 'id' }); });
       };
       r.onsuccess = function () {
         DB.db = r.result;
@@ -887,6 +887,357 @@ function newsSheet(t) {
     }).catch(function () { fill('nwNews', '<p class="small">The news could not be reached just now' + (location.protocol === 'https:' ? '' : ': it needs the website') + '. Try again in a while.</p>'); });
 }
 
+
+/* ---------- the guide: a tour of each World Heritage site on a trip, ready with no signal ----------
+   Free for everyone: a tour made from Wikipedia (the site's article, found by its UNESCO number on Wikidata, and the
+   places Wikipedia knows within the site, as stops in walking order), with its credit. With the traveller's own key
+   for Claude, Gemini or ChatGPT (More, Connections), the AI rewrites that tour in the voice of their guide, Jasper or
+   Celeste, and answers questions there and then when there is a signal. Either way it is read aloud in a British voice
+   by the phone itself, which needs no signal.
+   Kept in the database (store "guides", id the site's: "whs-252"): {id, n, cc, lat, lon, free: {title, url, intro,
+   stops: [{title, url, lat, lon, text}], at}, ai: {by, model, persona, intro, stops: [{title, text}], closing, at}}.
+   Fetched by itself, on Wi-Fi when the phone says (never on mobile data or with Data Saver), for the trips under way and
+   those starting within a week; the guide offers itself when the traveller's location shows them at a site. */
+var GUIDE_DEFAULTS = { persona: 'jasper', names: { jasper: 'Jasper', celeste: 'Celeste' }, ai: '', voice: '' };
+function guideSet() { var o = {}; try { o = JSON.parse(localStorage.getItem('ws-guide') || '{}') || {}; } catch (e) {} return { persona: o.persona || 'jasper', names: Object.assign({}, GUIDE_DEFAULTS.names, o.names || {}), ai: o.ai || '', voice: o.voice || '' }; }
+function saveGuideSet(g) { try { localStorage.setItem('ws-guide', JSON.stringify(g)); } catch (e) {} }
+var PERSONAS = {
+  jasper: { he: 'he', style: 'a calm, courteous English gentleman with a dry wit: precise, unhurried and quietly amused, the perfect butler turned scholar. Speaks in measured British English, addresses the traveller warmly but formally, and allows himself the occasional understated joke.', pitch: 0.9, rate: 0.95, voice: /male|daniel|arthur|oliver|george|ryan|thomas|gbd|gbb|rjs|-m\d/i },
+  celeste: { he: 'she', style: 'a cool, elegant Englishwoman: softly spoken, poised and thoughtful, with a quiet sense of wonder. Speaks in refined British English, unhurried, with vivid but restrained description and a touch of wistfulness.', pitch: 1.05, rate: 0.93, voice: /female|serena|kate|martha|stephanie|libby|sonia|gba|gbc|gbg|-f\d/i } };
+function guideName(g) { g = g || guideSet(); return g.names[g.persona] || GUIDE_DEFAULTS.names[g.persona]; }
+
+/* the World Heritage sites a trip names or passes (as the passport finds them) */
+function tripSites(t) {
+  return heritage().then(function (whs) {
+    var f = travels([t], whs).found;
+    return whs.filter(function (s) { return f[s.id]; });
+  });
+}
+function wikiApi(q) { return fetch('https://en.wikipedia.org/w/api.php?format=json&formatversion=2&origin=*&' + q).then(function (r) { if (!r.ok) throw new Error('Wikipedia ' + r.status); return r.json(); }); }
+function wikiTitle(s) {            // the site's English Wikipedia article: by its UNESCO number on Wikidata, else by its name
+  var q = 'SELECT ?a WHERE { ?i wdt:P757 "' + s.no + '". ?a schema:about ?i; schema:isPartOf <https://en.wikipedia.org/> } LIMIT 1';
+  return fetch('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(q)).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+    var b = j && j.results && j.results.bindings[0];
+    return b ? decodeURIComponent(b.a.value.split('/wiki/')[1]).replace(/_/g, ' ') : '';
+  }).catch(function () { return ''; }).then(function (t) {
+    return t || wikiApi('action=query&list=search&srlimit=1&srsearch=' + encodeURIComponent(s.n)).then(function (j) { var x = j.query && j.query.search[0]; return x ? x.title : ''; });
+  });
+}
+var NOT_A_STOP = /\b(station|stop|hotel|hostel|school|college|university|academy|street|road|avenue|lane|highway|district|neighbourhood|neighborhood|municipality|borough|ward|parish|constituency|bus|metro|subway|tram|airport|company|restaurant|caf[eé]|shop|shopping|bank|embassy|consulate|hospital|clinic|stadium|arena|newspaper|radio|television|club|association|party|election|office building|apartment|condominium|residential)\b/i;
+function walkOrder(start, stops) { // nearest next, from where the site's own point is (often its gate or heart)
+  var left = stops.slice(), out = [], at = start;
+  while (left.length) { left.sort(function (a, b) { return km(at, a) - km(at, b); }); at = left.shift(); out.push(at); }
+  return out;
+}
+function freeTour(s) {
+  return wikiTitle(s).then(function (title) {
+    if (!title) throw new Error('Wikipedia has no article for ' + s.n + '.');
+    var intro = wikiApi('action=query&prop=extracts|pageimages|coordinates&exintro=1&explaintext=1&piprop=thumbnail&pithumbsize=800&redirects=1&titles=' + encodeURIComponent(title));
+    return intro.then(function (j) {
+      var p = (j.query.pages || [])[0] || {}, at = p.coordinates && p.coordinates[0] ? { lat: p.coordinates[0].lat, lon: p.coordinates[0].lon } : { lat: s.lat, lon: s.lon };
+      // the places Wikipedia knows within the site: a wide site (a park, a city's centre) reaches further
+      var radius = /national park|reserve|landscape|forest|mountains?|island|lagoon|coast|bay|valley|desert|canyon|routes?|sites/i.test(s.n) ? 2500 : 700;
+      return wikiApi('action=query&list=geosearch&gslimit=40&gsradius=' + radius + '&gscoord=' + at.lat + '|' + at.lon).then(function (g) {
+        var near = (g.query.geosearch || []).filter(function (x) { return x.title !== p.title && x.pageid !== p.pageid; });
+        if (!near.length) return { p: p, at: at, stops: [] };
+        return wikiApi('action=query&prop=extracts|description|pageimages&exintro=1&explaintext=1&exsentences=4&exlimit=20&piprop=thumbnail&pithumbsize=480&pageids=' + near.slice(0, 20).map(function (x) { return x.pageid; }).join('|'))
+          .then(function (d) {
+            var by = {}; (d.query.pages || []).forEach(function (x) { by[x.pageid] = x; });
+            var stops = near.slice(0, 20).map(function (x) { var q = by[x.pageid] || {}; return { title: x.title, lat: x.lat, lon: x.lon, text: q.extract || '', desc: q.description || '', img: q.thumbnail && q.thumbnail.source }; })
+              .filter(function (x) { return x.text.length > 80 && !NOT_A_STOP.test(x.title) && !NOT_A_STOP.test(x.desc); }).slice(0, 9);
+            return { p: p, at: at, stops: walkOrder(at, stops) };
+          });
+      });
+    }).then(function (r) {
+      var url = function (t) { return 'https://en.wikipedia.org/wiki/' + encodeURIComponent(String(t).replace(/ /g, '_')); };
+      return { title: r.p.title || title, url: url(r.p.title || title), intro: (r.p.extract || '').trim(), img: r.p.thumbnail && r.p.thumbnail.source,
+        lat: r.at.lat, lon: r.at.lon, stops: r.stops.map(function (x) { return { title: x.title, url: url(x.title), lat: x.lat, lon: x.lon, text: x.text.trim(), img: x.img }; }), at: new Date().toISOString() };
+    });
+  });
+}
+/* pictures kept with the guide, so it shows them with no signal (Wikimedia lets a page fetch them) */
+function keepPicture(src) {
+  if (!src) return Promise.resolve(null);
+  return fetch(src).then(function (r) { return r.ok ? r.blob() : null; }).catch(function () { return null; });
+}
+
+/* ---- the AI services, each with the traveller's own key; the model is the service's newest of the right kind ---- */
+var AI = {
+  claude: { name: 'Claude', by: 'Anthropic',
+    models: function (k) { return fetch('https://api.anthropic.com/v1/models?limit=100', { headers: aiHead('claude', k) }).then(aiJson).then(function (j) {
+      var ids = (j.data || []).map(function (m) { return m.id; }); return ids.filter(function (i) { return /sonnet/.test(i); })[0] || ids[0]; }); },
+    ask: function (k, model, system, msgs, json) {
+      return fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, aiHead('claude', k)),
+        body: JSON.stringify({ model: model, max_tokens: json ? 6000 : 1200, system: system, messages: msgs }) }).then(aiJson)
+        .then(function (j) { return (j.content || []).filter(function (c) { return c.type === 'text'; }).map(function (c) { return c.text; }).join(''); }); } },
+  gemini: { name: 'Gemini', by: 'Google',
+    models: function (k) { return fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=' + encodeURIComponent(k)).then(aiJson).then(function (j) {
+      var ok = (j.models || []).filter(function (m) { return (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0 && /flash/.test(m.name) && !/lite|image|tts|live|audio|exp|preview|thinking|embedding/.test(m.name); })
+        .map(function (m) { return m.name.replace(/^models\//, ''); });
+      return newest(ok) || ((j.models || [])[0] || {}).name; }); },
+    ask: function (k, model, system, msgs, json) {
+      return fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(k), { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: msgs.map(function (m) { return { role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }; }),
+          generationConfig: json ? { responseMimeType: 'application/json', maxOutputTokens: 8000 } : { maxOutputTokens: 1500 } }) }).then(aiJson)
+        .then(function (j) { var c = (j.candidates || [])[0]; return c && c.content ? (c.content.parts || []).map(function (p) { return p.text || ''; }).join('') : ''; }); } },
+  openai: { name: 'ChatGPT', by: 'OpenAI',
+    models: function (k) { return fetch('https://api.openai.com/v1/models', { headers: aiHead('openai', k) }).then(aiJson).then(function (j) {
+      var ok = (j.data || []).map(function (m) { return m.id; }).filter(function (i) { return /^gpt-\d/.test(i) && !/audio|realtime|tts|transcribe|search|image|instruct|codex|nano|\d{4}-\d\d-\d\d/.test(i); });
+      return newest(ok.filter(function (i) { return /mini/.test(i); })) || newest(ok); }); },
+    ask: function (k, model, system, msgs, json) {
+      return fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, aiHead('openai', k)),
+        body: JSON.stringify(Object.assign({ model: model, messages: [{ role: 'system', content: system }].concat(msgs) }, json ? { response_format: { type: 'json_object' } } : {})) }).then(aiJson)
+        .then(function (j) { var c = (j.choices || [])[0]; return c && c.message ? c.message.content || '' : ''; }); } } };
+function aiHead(id, k) { return id === 'claude' ? { 'x-api-key': k, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' } : { Authorization: 'Bearer ' + k }; }
+function aiJson(r) {
+  return r.json().catch(function () { return {}; }).then(function (j) {
+    if (r.ok) return j;
+    var m = (j.error && (j.error.message || j.error)) || ('HTTP ' + r.status);
+    throw new Error(r.status === 401 || r.status === 403 || /api key/i.test(m) ? 'The service did not accept that key. Check you copied all of it.' : r.status === 429 ? 'The service says too many requests, or no credit left: ' + m : String(m).slice(0, 200));
+  });
+}
+function newest(ids) {             // "gemini-3.0-flash" over "gemini-2.5-flash": the highest version first
+  var v = function (i) { var m = String(i).match(/(\d+(?:\.\d+)?)/); return m ? +m[1] : 0; };
+  return (ids || []).slice().sort(function (a, b) { return v(b) - v(a) || a.length - b.length; })[0] || '';
+}
+function aiModel(id, key) {        // remembered once found, found again when its key changes
+  var k = 'ws-model-' + id, was = null; try { was = JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) {}
+  if (was && was.key === key.slice(-6) && Date.now() - was.at < 30 * 864e5) return Promise.resolve(was.m);
+  return AI[id].models(key).then(function (m) { if (!m) throw new Error(AI[id].name + ' offered no model to use.'); try { localStorage.setItem(k, JSON.stringify({ m: m, key: key.slice(-6), at: Date.now() })); } catch (e) {} return m; });
+}
+function aiChosen() {              // the traveller's choice of AI, else the first one they have linked
+  var g = guideSet(), ids = ['claude', 'gemini', 'openai'].filter(function (i) { return connKey(i); });
+  return g.ai && connKey(g.ai) ? g.ai : ids[0] || '';
+}
+function aiAsk(id, system, msgs, json) { var k = connKey(id); return aiModel(id, k).then(function (m) { return AI[id].ask(k, m, system, msgs, json).then(function (t) { return { text: t, model: m }; }); }); }
+function guideSystem(s, free, persona) {
+  var P = PERSONAS[persona], g = guideSet();
+  return 'You are ' + (g.names[persona] || persona) + ', a personal tour guide in the Wayshelf travel app, ' + P.style
+    + ' You are guiding a traveller around ' + s.n + ' (' + s.cc.map(landName).join(', ') + '), a UNESCO World Heritage site inscribed in ' + (s.year || 'its year') + '.'
+    + ' What you know of it, from Wikipedia:\n\n' + (free ? free.intro + '\n\n' + free.stops.map(function (x, i) { return (i + 1) + '. ' + x.title + ': ' + x.text; }).join('\n') : '')
+    + '\n\nKeep to what is well established; when unsure, say so rather than invent. Never give medical, legal or safety guarantees. Write for the ear: it is read aloud.';
+}
+function aiTour(s, free, id) {
+  var persona = guideSet().persona;
+  var ask = 'Write the guided tour of ' + s.n + ' as JSON: {"intro": "...", "stops": [{"title": "...", "text": "..."}], "closing": "..."}. '
+    + 'The intro welcomes the traveller in your own voice and tells the site\'s story in 150 to 220 words. Then one stop for each place below, in this order (the walking order), each 90 to 150 words: '
+    + 'what to look at, its story, one detail most visitors miss, and how to get to the next stop. A closing of 40 to 70 words. Stops: '
+    + (free.stops.length ? free.stops.map(function (x) { return x.title; }).join('; ') : 'none listed: give 4 to 6 stops of your own, the main things to see in a sensible walking order') + '.';
+  return aiAsk(id, guideSystem(s, free, persona), [{ role: 'user', content: ask }], true).then(function (r) {
+    var t = r.text.replace(/^```(?:json)?\s*|\s*```$/g, ''), j = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
+    if (!j.intro || !Array.isArray(j.stops)) throw new Error('The tour came back incomplete.');
+    return { by: id, model: r.model, persona: persona, intro: String(j.intro), closing: String(j.closing || ''),
+      stops: j.stops.map(function (x, i) { var f = free.stops[i] || {}; return { title: String(x.title || f.title || ''), text: String(x.text || ''), lat: f.lat, lon: f.lon }; }), at: new Date().toISOString() };
+  });
+}
+
+/* ---- getting guides ready: the free tour, its pictures, and the AI's when the traveller has a key ---- */
+var GUIDE_BUSY = false;
+function getGuide(id) { return DB.get('guides', id).catch(function () { return null; }); }
+function makeGuide(s, withAI) {
+  return getGuide(s.id).then(function (g) {
+    g = g || { id: s.id, n: s.n, cc: s.cc, lat: s.lat, lon: s.lon, year: s.year };
+    var free = g.free ? Promise.resolve(g.free) : freeTour(s).then(function (f) {
+      return Promise.all([keepPicture(f.img)].concat(f.stops.map(function (x) { return keepPicture(x.img); }))).then(function (pics) {
+        f.pic = pics[0]; f.stops.forEach(function (x, i) { x.pic = pics[i + 1]; }); return f;
+      });
+    });
+    return free.then(function (f) {
+      g.free = f;
+      var id = withAI && aiChosen();
+      var stale = g.ai && (g.ai.by !== id || g.ai.persona !== guideSet().persona);
+      if (!id || (g.ai && !stale)) return g;
+      return aiTour(s, f, id).then(function (a) { g.ai = a; return g; }, function (e) { g.aiError = e.message; return g; });
+    }).then(function (x) { return DB.put('guides', x).then(function () { return x; }); });
+  });
+}
+function onWifi() { var c = navigator.connection; return navigator.onLine && !(c && (c.saveData || c.type === 'cellular')); }
+/* the trips under way and those starting within a week (or, when asked, one trip or every trip still to come): each
+   site's guide, made once, with the AI's when linked. now: whatever the connection; again: made afresh; step(done, of) */
+function syncGuides(now, opts) {
+  opts = opts || {};
+  if (GUIDE_BUSY || !navigator.onLine || (!now && !onWifi())) return Promise.resolve(GUIDE_BUSY ? -1 : 0);
+  GUIDE_BUSY = true;
+  var soon = iso(new Date(Date.now() + 7 * 864e5)), made = 0;
+  return DB.all('trips').then(function (ts) {
+    var trips = ts.filter(function (t) {
+      if (t.kind === 'event') return false;
+      if (opts.trip) return t.id === opts.trip;
+      return stage(t) === 'away' || (stage(t) === 'coming' && (opts.all || (t.start && t.start <= soon))) || (opts.all && stage(t) === 'planning');
+    });
+    return Promise.all(trips.map(tripSites)).then(function (lists) {
+      var seen = {}, sites = [];
+      lists.forEach(function (l) { l.forEach(function (s) { if (!seen[s.id]) { seen[s.id] = 1; sites.push(s); } }); });
+      var done = 0; if (opts.step) opts.step(0, sites.length);
+      return sites.reduce(function (q, s) { return q.then(function () { return getGuide(s.id).then(function (g) {
+        var ai = aiChosen(), want = opts.again || !g || !g.free || (ai && (!g.ai || g.ai.by !== ai || g.ai.persona !== guideSet().persona) && !g.aiError);
+        if (!want) return;
+        var fresh = opts.again && g ? DB.del('guides', s.id).catch(function () {}) : Promise.resolve();
+        return fresh.then(function () { return makeGuide(s, true); }).then(function () { made++; }, function () {});
+      }).then(function () { done++; if (opts.step) opts.step(done, sites.length); }); }); }, Promise.resolve());
+    });
+  }).then(function () { GUIDE_BUSY = false; return made; }, function () { GUIDE_BUSY = false; return made; });
+}
+/* the tours downloaded now, with how far it has got on the button itself */
+function downloadTours(btn, opts) {
+  if (!navigator.onLine) { toast('Downloading needs a signal'); return; }
+  var was = btn ? btn.textContent : '';
+  if (btn) btn.disabled = true;
+  syncGuides(true, Object.assign({ step: function (d, of) { if (btn) btn.textContent = of ? 'Downloading ' + Math.min(d + 1, of) + ' of ' + of + '…' : 'Looking for sites…'; } }, opts)).then(function (n) {
+    if (n === -1) { toast('Already downloading: try again in a moment'); if (btn) { btn.disabled = false; btn.textContent = was; } return; }
+    toast(n ? (n === 1 ? 'One tour is ready with no signal' : n + ' tours are ready with no signal') : 'All the tours were already here');
+    route();
+  });
+}
+/* ---- read aloud: the phone's own British voice for the guide ---- */
+var SPEAK = { on: false };
+function guideVoice() {
+  var vs = (window.speechSynthesis && speechSynthesis.getVoices()) || [], g = guideSet(), P = PERSONAS[g.persona];
+  var gb = vs.filter(function (v) { return /^en[-_]GB/i.test(v.lang); }), en = vs.filter(function (v) { return /^en/i.test(v.lang); });
+  if (g.voice) { var mine = vs.filter(function (v) { return v.voiceURI === g.voice; })[0]; if (mine) return mine; }
+  return gb.filter(function (v) { return P.voice.test(v.name + ' ' + v.voiceURI); })[0] || gb.filter(function (v) { return v.localService; })[0] || gb[0] || en[0] || null;
+}
+function say(text, done) {
+  if (!window.speechSynthesis) { if (done) done(); return; }
+  speechSynthesis.cancel();
+  var P = PERSONAS[guideSet().persona], v = guideVoice();
+  // spoken a sentence or two at a time: phones stop long speech part way
+  var parts = String(text).replace(/\s+/g, ' ').match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g) || [text], i = 0;
+  SPEAK.on = true;
+  (function next() {
+    if (!SPEAK.on) return;
+    if (i >= parts.length) { SPEAK.on = false; if (done) done(); return; }
+    var u = new SpeechSynthesisUtterance(parts[i++].trim());
+    if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-GB';
+    u.pitch = P.pitch; u.rate = P.rate;
+    u.onend = next; u.onerror = function () { SPEAK.on = false; if (done) done(); };
+    speechSynthesis.speak(u);
+  })();
+}
+function hush() { SPEAK.on = false; if (window.speechSynthesis) speechSynthesis.cancel(); }
+
+/* ---- the guide's page ---- */
+function guideView(id) {
+  hush();
+  return Promise.all([getGuide(id), heritage()]).then(function (r) {
+    var g = r[0], s = (r[1] || []).filter(function (x) { return x.id === id; })[0];
+    if (!s && !g) { location.hash = '#/'; return; }
+    s = s || { id: g.id, n: g.n, cc: g.cc, lat: g.lat, lon: g.lon, year: g.year };
+    if (!g || !g.free) {
+      show(brandbar() + '<main class="guide"><h1 class="page-title">🏛️ ' + h(s.n) + '</h1><div class="card"><p>' + (navigator.onLine ? 'Getting the guide ready…' : 'This guide was not downloaded before the signal went. It will download by itself next time you have Wi-Fi.') + '</p></div></main>');
+      if (navigator.onLine) makeGuide(s, true).then(function () { if (location.hash === '#/guide/' + id) guideView(id); }, function (e) { var c = $('.guide .card'); if (c) c.innerHTML = '<p>' + h(e.message) + '</p>'; });
+      return;
+    }
+    var set = guideSet(), name = guideName(set), ai = g.ai && g.ai.persona === set.persona ? g.ai : null, f = g.free;
+    var stops = ai ? ai.stops : f.stops, intro = ai ? ai.intro : f.intro;
+    var pic = function (b) { return b instanceof Blob ? URL.createObjectURL(b) : ''; };
+    var me = hereGet(), dist = function (x) { return me && x.lat != null && Date.now() - me.at < 30 * 60e3 ? ' · ' + (km(me, x) < 1 ? Math.round(km(me, x) * 1000) + ' m' : km(me, x).toFixed(1) + ' km') + ' from you' : ''; };
+    var walk = function (x) { return x.lat != null ? 'https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=' + x.lat + ',' + x.lon : ''; };
+    show(brandbar() + '<main class="guide">'
+      + (pic(f.pic) ? '<figure class="gd-hero"><img src="' + pic(f.pic) + '" alt=""></figure>' : '')
+      + '<p class="kicker">UNESCO World Heritage · ' + h(s.cc.map(landName).join(', ')) + (s.year ? ' · ' + s.year : '') + '</p><h1 class="page-title">' + h(s.n) + '</h1>'
+      + '<div class="gd-who"><span class="gd-face">' + (set.persona === 'jasper' ? '🎩' : '🌙') + '</span><span><b>' + h(name) + '</b> is your guide' + (ai ? '' : ' · reading from Wikipedia') + '<br><small>'
+      + (ai ? 'Tour written by ' + h(AI[ai.by].name) + ' · ' : '') + (navigator.onLine ? 'Ready offline' : 'Offline: all here') + '</small></span>'
+      + '<button class="btn small" id="gdPlay">▶ Listen</button></div>'
+      + '<section class="gd-part" data-say="intro"><h2>Welcome</h2><div class="prose">' + paras(intro) + '</div><button class="link" data-play="intro">▶ Listen to this</button></section>'
+      + (stops.length ? '<h2 class="gd-h">The tour · ' + stops.length + ' stops</h2>' + stops.map(function (x, i) {
+        var fs = f.stops[i] || {};
+        return '<section class="gd-part gd-stop" data-say="' + i + '"><div class="gd-n">' + (i + 1) + '</div><div>' + (pic(fs.pic) ? '<img class="gd-pic" src="' + pic(fs.pic) + '" alt="">' : '')
+          + '<h3>' + h(x.title) + '</h3><p class="small">' + h(dist(fs).replace(/^ · /, '')) + '</p><div class="prose">' + paras(x.text) + '</div>'
+          + '<p class="nu-links"><button class="link" data-play="' + i + '">▶ Listen</button>' + (walk(fs) ? '<a href="' + h(walk(fs)) + '" target="_blank" rel="noopener">🚶 Walk there</a>' : '') + '</p></div></section>';
+      }).join('') : '')
+      + (ai && ai.closing ? '<section class="gd-part" data-say="closing"><div class="prose">' + paras(ai.closing) + '</div></section>' : '')
+      + '<section class="gd-ask" id="gdAsk">' + (aiChosen() ? '<h2>Ask ' + h(name) + '</h2><div class="gd-chat" id="gdChat"></div><div class="col-add"><input id="gdQ" placeholder="e.g. Why was it abandoned?" autocomplete="off"><button class="btn small" id="gdGo">Ask</button></div><p class="small">Needs a signal. Answers come from ' + h(AI[aiChosen()].name) + ', with your own key, and can be wrong.</p>'
+        : '<p class="small">Link Claude, Gemini or ChatGPT in <a href="#/more">More › Connections</a> for a tour written by ' + h(name) + ', and to ask questions as you go.</p>') + '</section>'
+      + '<p class="small gd-credit">' + (ai ? 'Written by ' + h(AI[ai.by].name) + ' (' + h(ai.model) + ') from ' : 'From ') + 'Wikipedia: <a href="' + h(f.url) + '" target="_blank" rel="noopener">' + h(f.title) + '</a>'
+      + (f.stops.length ? ' and the articles on each stop' : '') + ', <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>. ' + (ai ? 'AI can make mistakes. ' : '') + 'Downloaded ' + h(niceDate(String(ai ? ai.at : f.at).slice(0, 10))) + '.</p>'
+      + '</main>', function () {
+      var order = ['intro'].concat(stops.map(function (x, i) { return String(i); })).concat(ai && ai.closing ? ['closing'] : []);
+      var textOf = function (k) { return k === 'intro' ? intro : k === 'closing' ? ai.closing : stops[+k].title + '. ' + stops[+k].text; };
+      var mark = function (k) { $$('.gd-part').forEach(function (p) { p.classList.toggle('speaking', p.dataset.say === k); }); var el = $('.gd-part[data-say="' + k + '"]'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+      var play = function (k, all) {
+        mark(k); $('#gdPlay').textContent = '⏸ Pause';
+        say(textOf(k), function () { var n = order[order.indexOf(k) + 1]; if (all && n && n !== 'closing' && k === 'intro') play(n, false); else if (all && n === 'closing') play(n, false); else { $('#gdPlay').textContent = '▶ Listen'; mark(''); } });
+      };
+      $('#gdPlay').onclick = function () { if (SPEAK.on) { hush(); this.textContent = '▶ Listen'; mark(''); } else play('intro', true); };
+      $$('[data-play]').forEach(function (b) { b.onclick = function () { play(b.dataset.play, false); }; });
+      var go = $('#gdGo');
+      if (go) {
+        var chat = [];
+        var ask = function () {
+          var q = ($('#gdQ').value || '').trim(); if (!q) return;
+          if (!navigator.onLine) { $('#gdChat').insertAdjacentHTML('beforeend', '<p class="small">Questions need a signal. The tour above works without one.</p>'); return; }
+          $('#gdQ').value = ''; chat.push({ role: 'user', content: q });
+          $('#gdChat').insertAdjacentHTML('beforeend', '<p class="gd-q">' + h(q) + '</p><p class="gd-a" id="gdWait">…</p>');
+          aiAsk(aiChosen(), guideSystem(s, f, set.persona) + ' Answer as ' + name + ', briefly (under 120 words), for the ear.', chat, false).then(function (r) {
+            chat.push({ role: 'assistant', content: r.text }); var w = $('#gdWait'); if (w) { w.removeAttribute('id'); w.innerHTML = paras(r.text); } say(r.text);
+          }, function (e) { var w = $('#gdWait'); if (w) { w.removeAttribute('id'); w.textContent = e.message; } chat.pop(); });
+        };
+        go.onclick = ask; $('#gdQ').onkeydown = function (e) { if (e.key === 'Enter') ask(); };
+      }
+    });
+  });
+}
+/* a trip's guides, listed in its book, each ready offline or not yet */
+function guidesSection(t) {
+  return tripSites(t).then(function (ss) {
+    if (!ss.length) return '';
+    return Promise.all(ss.map(function (s) { return getGuide(s.id); })).then(function (gs) {
+      var ready = gs.filter(function (g) { return g && g.free; }).length;
+      return '<section id="guides"><p class="kicker">Your guide</p><h2>World Heritage on this trip</h2><p class="small">' + h(guideName()) + ' can show you round '
+        + (ss.length === 1 ? 'this site' : 'these ' + ss.length + ' sites') + '. ' + (ready === ss.length ? 'All ready with no signal.' : ready + ' of ' + ss.length + ' ready with no signal. They download by themselves on Wi-Fi in the week before, or tap Download tours now.') + '</p>'
+        + '<div class="card menu">' + ss.map(function (s, i) {
+          var g = gs[i]; return '<a href="#/guide/' + h(s.id) + '"><span class="big">🏛️</span><span><b>' + h(s.n) + '</b><small>' + (g && g.free ? (g.ai ? '✓ Ready offline · by ' + h(AI[g.ai.by].name) : '✓ Ready offline') : 'Not downloaded yet') + '</small></span><span class="go">›</span></a>';
+        }).join('') + '</div><p class="row-btns">' + (ready < ss.length ? '<button class="btn small" data-act="guides-now" data-id="' + h(t.id) + '">⬇ Download tours now</button>'
+          : '<button class="link" data-act="guides-now" data-id="' + h(t.id) + '" data-again="1">⬇ Download them again</button>') + '</p></section>';
+    });
+  }).catch(function () { return ''; });
+}
+/* on arrival: the traveller's location shows them at a site on the trip under way */
+function guideArrival(x) {
+  if (!x || !x.lat) return;
+  DB.all('trips').then(function (ts) {
+    var t = ts.filter(function (t) { return t.kind !== 'event' && stage(t) === 'away'; })[0]; if (!t) return;
+    return tripSites(t).then(function (ss) {
+      // near the site's own point, or its article's or a stop's (a site in two parts has its point in one of them)
+      return Promise.all(ss.map(function (s) { return getGuide(s.id); })).then(function (gs) {
+        return ss.filter(function (s, i) { var f = gs[i] && gs[i].free; return [s].concat(f ? [f].concat(f.stops) : []).some(function (p) { return p && p.lat != null && km(x, p) < 1.5; }); })[0];
+      });
+    }).then(function (at) {
+      if (!at) return;
+      var k = 'ws-guide-offered-' + at.id + '-' + today(); try { if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch (e) {}
+      band('🏛️ You are at ' + h(at.n) + '. <u>' + h(guideName()) + ' can show you round</u>', 'new', function () { band(''); location.hash = '#/guide/' + at.id; });
+    });
+  }).catch(function () {});
+}
+/* the guide's settings, in More */
+function guideSettingsHTML() {
+  var g = guideSet(), vs = (window.speechSynthesis && speechSynthesis.getVoices().filter(function (v) { return /^en/i.test(v.lang); })) || [];
+  var ais = ['claude', 'gemini', 'openai'].filter(function (i) { return connKey(i); });
+  return '<h2>Your guide</h2><div class="card gd-set"><p class="small">At World Heritage sites on your trips, your guide shows you round and reads the tour aloud. It downloads by itself on Wi-Fi, so it works with no signal.</p>'
+    + '<div class="gd-pick">' + ['jasper', 'celeste'].map(function (p) {
+      return '<label class="gd-opt' + (g.persona === p ? ' on' : '') + '"><input type="radio" name="gdPersona" value="' + p + '"' + (g.persona === p ? ' checked' : '') + '><span class="gd-face">' + (p === 'jasper' ? '🎩' : '🌙') + '</span><b>' + h(g.names[p]) + '</b><small>' + (p === 'jasper' ? 'A calm, dry-witted English gentleman' : 'A cool, elegant Englishwoman') + '</small></label>';
+    }).join('') + '</div>'
+    + '<label class="field"><span>Your guide\'s name</span><input id="gdName" value="' + h(g.names[g.persona]) + '" maxlength="24"></label>'
+    + '<label class="field"><span>Voice</span><select id="gdVoice"><option value="">The best British voice on this phone</option>' + vs.map(function (v) { return '<option value="' + h(v.voiceURI) + '"' + (g.voice === v.voiceURI ? ' selected' : '') + '>' + h(v.name) + ' (' + h(v.lang) + ')</option>'; }).join('') + '</select></label>'
+    + '<p class="row-btns"><button class="btn ghost small" id="gdHear">▶ Hear ' + h(g.names[g.persona]) + '</button> <button class="btn small" data-act="guides-now">⬇ Download tours now</button></p>'
+    + '<p class="small" id="gdCount"></p>'
+    + (ais.length > 1 ? '<label class="field"><span>Tours written by</span><select id="gdAI">' + ais.map(function (i) { return '<option value="' + i + '"' + (aiChosen() === i ? ' selected' : '') + '>' + AI[i].name + '</option>'; }).join('') + '</select></label>'
+      : ais.length ? '<p class="small">Tours are written by ' + AI[ais[0]].name + ', with your key.</p>' : '<p class="small">Free tours come from Wikipedia. Link Claude, Gemini or ChatGPT below for tours written in ' + h(g.names[g.persona]) + '\'s own words, and to ask questions.</p>')
+    + '</div>';
+}
+function wireGuideSettings(redraw) {
+  var g = guideSet();
+  $$('input[name="gdPersona"]').forEach(function (r) { r.onchange = function () { g.persona = r.value; g.voice = ''; saveGuideSet(g); redraw(); }; });
+  var n = $('#gdName'); if (n) n.onchange = function () { g.names[g.persona] = n.value.trim() || GUIDE_DEFAULTS.names[g.persona]; saveGuideSet(g); redraw(); };
+  var v = $('#gdVoice'); if (v) v.onchange = function () { g.voice = v.value; saveGuideSet(g); };
+  var a = $('#gdAI'); if (a) a.onchange = function () { g.ai = a.value; saveGuideSet(g); };
+  var c = $('#gdCount'); if (c) DB.all('guides').then(function (l) { l = l.filter(function (x) { return x.free; }); c.textContent = l.length ? (l.length === 1 ? 'One tour' : l.length + ' tours') + ' on this phone, ready with no signal. Download tours now fetches them for all your trips to come.' : 'Download tours now fetches the tours for all your trips to come.'; }).catch(function () {});
+  var hear = $('#gdHear'); if (hear) hear.onclick = function () { say(g.persona === 'jasper' ? 'Good afternoon. I am ' + g.names.jasper + ', and I shall be your guide. Do mind the step.' : 'Hello. I\'m ' + g.names.celeste + '. Shall we begin? There is so much here worth seeing.'); };
+}
+if (window.speechSynthesis) speechSynthesis.onvoiceschanged = function () { var v = $('#gdVoice'); if (v && v.options.length < 2 && /#\/more/.test(location.hash)) route(); };
+window.addEventListener('online', function () { setTimeout(function () { syncGuides(); }, 3000); });
+
 /* ---------- connections: optional services a traveller links with their own key (More, Connections) ----------
    Wayshelf is free and needs no account, so a service that wants one is the traveller's own: they sign up, paste their
    key here, and it stays on this phone (localStorage "ws-key-<id>"), sent only with that service's own questions. Each
@@ -895,10 +1246,19 @@ var CONNECTIONS = [
   { id: 'flightaware', icon: '✈️', name: 'FlightAware', adds: 'Live flight status in What\'s next: the gate, terminal, delays and baggage belt for each flight on the day it flies.',
     how: 'Sign up for the free <b>Personal</b> tier of FlightAware AeroAPI. It asks for a card, but up to $5 of lookups a month are free, more than a traveller\'s own flights use. Then copy your key from <b>My AeroAPI › API Keys</b>.',
     signup: 'https://www.flightaware.com/aeroapi/', test: function (key) { return flightStatus('BA1', today(), key, true); },
-    without: 'Without it, each flight still has a ✈️ Live status link to its page on FlightAware.' }
+    without: 'Without it, each flight still has a ✈️ Live status link to its page on FlightAware.' },
+  { id: 'gemini', icon: '✨', name: 'Gemini', adds: 'Your guide\'s tours of World Heritage sites written in its own words, and questions answered as you go.',
+    how: 'Make a free key in <b>Google AI Studio</b> (Get API key). Google gives a free allowance each day; heavy use may need billing turned on.',
+    signup: 'https://aistudio.google.com/apikey', test: function (key) { return AI.gemini.models(key); } },
+  { id: 'claude', icon: '🟠', name: 'Claude', adds: 'Your guide\'s tours of World Heritage sites written in its own words, and questions answered as you go.',
+    how: 'Make a key in the <b>Anthropic Console</b> (Settings › API keys). It needs a little credit added; a tour costs a few pence.',
+    signup: 'https://console.anthropic.com/settings/keys', test: function (key) { return AI.claude.models(key); } },
+  { id: 'openai', icon: '💬', name: 'ChatGPT', adds: 'Your guide\'s tours of World Heritage sites written in its own words, and questions answered as you go.',
+    how: 'Make a key on the <b>OpenAI platform</b> (API keys). It needs a little credit added; a tour costs a few pence. (A ChatGPT Plus subscription does not include it.)',
+    signup: 'https://platform.openai.com/api-keys', test: function (key) { return AI.openai.models(key); } }
 ];
 function connKey(id) { try { return localStorage.getItem('ws-key-' + id) || ''; } catch (e) { return ''; } }
-function setConnKey(id, k) { try { if (k) localStorage.setItem('ws-key-' + id, k); else localStorage.removeItem('ws-key-' + id); } catch (e) {} }
+function setConnKey(id, k) { try { if (k) localStorage.setItem('ws-key-' + id, k); else localStorage.removeItem('ws-key-' + id); localStorage.removeItem('ws-model-' + id); } catch (e) {} if (k && AI[id]) setTimeout(function () { syncGuides(true); }, 500); }
 function connectionsHTML() {
   return '<h2>Connections</h2><div class="card conns"><p class="small">Optional extras from other services. Each needs your own free account with them: your key stays on this phone and is sent only with that service\'s own lookups.</p>'
     + CONNECTIONS.map(function (c) {
@@ -1072,6 +1432,7 @@ function refreshHere() {
         temp: r[1] && r[1].current ? r[1].current.temperature_2m : null, code: r[1] && r[1].current ? r[1].current.weather_code : null };
       try { localStorage.setItem('ws-here', JSON.stringify(x)); } catch (e) {}
       hereBusy = false; var el = $('#herebar'); if (el) drawHere(el, x);
+      guideArrival(x);
     });
   }, function (err) {
     hereBusy = false; var el = $('#herebar');
@@ -2830,6 +3191,7 @@ function bookView(id, jump) {
       + 'Kept on this phone by Wayshelf</footer>', function () {
       window.scrollTo(0, 0);
       countWaiting(t);
+      if (t.kind !== 'event' && st !== 'memories') guidesSection(t).then(function (html) { var m = $('.book-main'); if (html && m && !$('#guides')) { var d = $('#days') || $('#journey'); if (d) d.insertAdjacentHTML('afterend', html); else m.insertAdjacentHTML('afterbegin', html); } });
       if (st === 'away') {
         var box = $('#bookwx'); drawWeather(box, t); ensurePlaces(t).then(function (ch) { if (ch) drawWeather(box, t); });
         var now = today(), todayEl = $$('.day[data-iso]').filter(function (d) { return d.getAttribute('data-iso') === now; })[0];
@@ -3112,13 +3474,13 @@ function moreView() {
       }).join('') + '</div>' : '')
       + (fs.length ? '<h2>Your travel advisers</h2><div class="card">' + fs.map(function (f) { return '<p><b>' + h(f.brand.name) + '</b><br><span class="small">Their trips update by themselves' + (f.checked ? ' · last checked ' + h(new Date(f.checked).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : '') + '</span></p>'; }).join('')
         + '<button class="btn ghost" data-act="check-now">Check for changes now</button></div>' : '')
-      + connectionsHTML()
+      + guideSettingsHTML() + connectionsHTML()
       + '<h2>Your name</h2><div class="card">' + field('Shown on your shelf', '_owner', owner(), { ph: 'e.g. James and Emma' }) + '</div>'
       + '<h2>Backup</h2><div class="card"><p>Your trips, documents and passport live only on this phone. Save a backup now and then, and keep it somewhere safe, such as your Google Drive.</p>'
       + '<button class="btn" data-act="backup">Save a backup</button> <button class="btn ghost" data-act="import">Restore or open a file</button>'
       + '<p class="small">' + r[1].length + (r[1].length === 1 ? ' book' : ' books') + (used ? ' · ' + used + ' used on this phone' : '') + (r[2] === true ? ' · kept safe by the phone' : '') + '</p></div>'
       + '<h2>About</h2><div class="card"><p><b>Wayshelf</b>, your life\'s library. Every holiday and every celebration is a book on your shelf. Everything you add stays on this phone; nothing is sent anywhere. Weather and local times come from Open-Meteo, maps from OpenStreetMap.</p><p class="small">Version ' + h(BUILD) + '</p></div>'
-      + credits() + '</main>', function () { tabbar('more'); wireConnections(function () { moreView().then(function () { var c = $('.conns'); if (c) c.scrollIntoView(); }); }); });
+      + credits() + '</main>', function () { tabbar('more'); var again = function (sel) { return function () { moreView().then(function () { var c = $(sel); if (c) c.scrollIntoView(); }); }; }; wireConnections(again('.conns')); wireGuideSettings(again('.gd-set')); });
   });
 }
 
@@ -4113,6 +4475,7 @@ document.addEventListener('click', function (ev) {
   var redraw = function () { if (canEdit(t)) t.collab.dirty = true; return saveTrip(t).then(route); };
   switch (act) {
     case 'add': addSheet(); break;
+    case 'guides-now': downloadTours(b, { trip: b.dataset.id || '', again: !!b.dataset.again, all: !b.dataset.id }); break;
     case 'check-now': toast('Checking…'); checkFeeds(true); setTimeout(route, 2500); break;
     case 'pp-later': try { localStorage.setItem('ws-pp-later', '1'); } catch (e) {} route(); break;     // the passport stays in More
     case 'sheet-close': $('#sheet').hidden = true; break;
@@ -4309,7 +4672,7 @@ function wireInstall() {}
 
 /* ---------- routes ---------- */
 function route() {
-  $('#sheet').hidden = true;
+  $('#sheet').hidden = true; hush();
   var add = (location.hash || '').match(/^#\/add\?from=([^&]+)/);
   if (add) { var src = decodeURIComponent(add[1]); history.replaceState(null, '', location.pathname + '#/'); return addView(src); }
   var p = (location.hash || '#/').slice(1).split('/').filter(Boolean);
@@ -4320,6 +4683,7 @@ function route() {
   if (p[0] === 'list' && p[1]) return listGetView(p[1]);
   if (p[0] === 'contribute') return contributeView(p[1]);
   if (p[0] === 'review') return reviewView(p[1]);
+  if (p[0] === 'guide' && p[1]) return guideView(p[1]);
   var go = !p.length ? shelfView() : p[0] === 'trip' ? bookView(p[1], p[2] === 'today') : p[0] === 'edit' ? editView(p[1], p[2] === 'day' ? p[3] : null)
     : p[0] === 'docs' ? docsView() : p[0] === 'more' ? moreView() : p[0] === 'help' ? helpView(p[1]) : p[0] === 'trips' ? tripsView() : p[0] === 'memories' ? memoriesView()
       : p[0] === 'maps' ? mapsView(p[1]) : p[0] === 'passport' ? (p[1] === 'countries' ? passportCountriesView() : p[1] === 'sites' ? passportSitesView() : p[1] === 'places' || p[1] === 'club' ? passportPlacesView() : passportView()) : p[0] === 'occasions' ? occasionsView() : p[0] === 'shared' ? sharedView() : shelfView();
@@ -4339,7 +4703,7 @@ if ('serviceWorker' in navigator) {
   // the version in the address: the website's CDN keeps plain addresses for days, so each version is a new address
   navigator.serviceWorker.register('sw.js?v=' + BUILD).then(function (reg) {
     // a new version takes over by itself as soon as nobody is in the middle of something (an easily missed band is not enough)
-    var busy = function () { return !!saveTimer || /^#\/(edit|contribute|invite|review|join|get|add|list)/.test(location.hash) || !$('#sheet').hidden; };
+    var busy = function () { return !!saveTimer || /^#\/(edit|contribute|invite|review|join|get|add|list|guide)/.test(location.hash) || !$('#sheet').hidden; };
     var take = function (w) {
       if (!busy()) { w.postMessage('skip'); return; }
       band('A new version of Wayshelf is ready. <u>Tap to update</u>', 'new', function () { w.postMessage('skip'); });
@@ -4377,5 +4741,6 @@ if (!location.hash || location.hash === '#') {
   });
 } else { route(); myPassport().then(refreshAvatar); }            // the traveller's own picture in the corner, once the passport is read
 setTimeout(checkFeeds, 1500);
+setTimeout(function () { syncGuides(); }, 6000);              // the guides for trips under way or within a week, on Wi-Fi
 setTimeout(function () { syncShared().then(function (n) { if (n && !/^#\/(edit|contribute|invite|review|join|get)/.test(location.hash)) { toast(n === 1 ? 'A shared book has been updated' : n + ' shared books have been updated'); route(); } }); }, 2500);
 window.addEventListener('online', function () { checkFeeds(); });

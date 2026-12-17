@@ -202,6 +202,20 @@ To see the status right on the card, link your own FlightAware account in **More
 
 > FlightAware asks for a card when you sign up, but up to $5 of lookups a month are free, far more than your own flights use. Your key stays on your phone, and you can remove it in Connections at any time.
 
+### Your guide at World Heritage sites
+
+When a trip takes you to a UNESCO World Heritage site, your guide can show you round. Open the trip and scroll to **World Heritage on this trip**, or tap the band that appears when you arrive at a site (with *Show the local time, weather and money where you are* switched on).
+
+- **The tour**: the site's story, then its main places as stops in walking order, each with what to look at, a picture and **🚶 Walk there**.
+- **Read aloud**: tap **▶ Listen** and your guide reads the tour in a British voice, using your phone's own voices, so it needs no signal.
+- **Ready with no signal**: the guides for a trip download by themselves on Wi-Fi in the week before it starts, and while you are away. **Download them now** fetches them at once.
+
+Choose your guide in **More** › **Your guide**: Jasper, a calm, dry-witted English gentleman, or Celeste, a cool, elegant Englishwoman. Give them a name of your own, and pick the voice if your phone has several.
+
+The free tours come from Wikipedia. Link **Claude**, **Gemini** or **ChatGPT** with your own key in **More** › **Connections**, and your guide writes the tour in their own words and answers your questions on the spot (questions need a signal). Each service charges your own account a little, or uses its free allowance.
+
+> AI guides can make mistakes. For opening times, tickets and safety, check the site's own notices.
+
 ### Local news
 
 Tap **📰 Local news** under *What's next* (or on your passport) to see what could affect your travels where you are today:

@@ -24,10 +24,17 @@ The phone contacts these directly. Like any website, they see its internet addre
 | Photon and Nominatim (OpenStreetMap searches) | Places Open-Meteo does not know | The place's name |
 | [ExchangeRate-API](https://www.exchangerate-api.com) | The day's exchange rates | The currency only |
 | [GOV.UK](https://www.gov.uk/foreign-travel-advice) | Travel advice, when you tap *Local news* | The country's name |
+| [Wikipedia](https://en.wikipedia.org) and [Wikidata](https://www.wikidata.org) | Your guide's free tours | The site's UNESCO number, name and position |
 
 **Your location** is used only if you tap *Show the local time, weather and money where you are* and the phone gives its
 permission. While it is on, your position goes to Nominatim, to name the place, and to Open-Meteo, for its weather and time
 zone, about every half hour while you use the app.
+
+**Your guide** at World Heritage sites: to make a site's free tour, the phone asks Wikidata for the site's Wikipedia
+article (by its UNESCO number), and Wikipedia and Wikimedia for the article, the places around the site and their
+pictures. Only the site and its position are sent. With a key for Claude, Gemini or ChatGPT linked in Connections, the phone
+sends that service the site's name and the Wikipedia text, and any question you ask, with your key, straight from the
+phone; nothing goes through the website. The tours are kept on the phone.
 
 **Local news** asks only when you tap it. The phone sends the place's position to Open-Meteo for the weather to watch, and the
 country's name to GOV.UK. For the news, it sends the names of the place and its country to the website's `news.php`, which asks

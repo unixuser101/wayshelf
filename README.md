@@ -39,6 +39,9 @@ Everything else here is the **source code**, to read, run or host yourself. All 
 - **While you are away**: where you are and where you go next, with the local time and the weather at both.
 - **What's next and local news**: the next thing on your itinerary and tonight's hotel, and a tap for the weather to watch,
   the UK's travel advice and the news (storms, strikes, airports) where you are.
+- **Your guide**: at UNESCO World Heritage sites on your trips, Jasper or Celeste shows you round, stop by stop in walking
+  order, read aloud and ready with no signal. Free from Wikipedia; written in the guide's own words, with questions
+  answered, with your own Claude, Gemini or ChatGPT key.
 - **Flights on the day**: a Live status link for every flight, and with your own free FlightAware key (More, Connections)
   its gate, delays and baggage belt right in What's next.
 - **Here and now**: the local time, weather and money of the place you are in, with a currency converter.
