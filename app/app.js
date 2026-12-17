@@ -924,6 +924,9 @@ function wikiTitle(s) {            // the site's English Wikipedia article: by i
   });
 }
 var NOT_A_STOP = /\b(station|stop|hotel|hostel|school|college|university|academy|street|road|avenue|lane|highway|district|neighbourhood|neighborhood|municipality|borough|ward|parish|constituency|bus|metro|subway|tram|airport|company|restaurant|caf[eé]|shop|shopping|bank|embassy|consulate|hospital|clinic|stadium|arena|newspaper|radio|television|club|association|party|election|office building|apartment|condominium|residential)\b/i;
+// a stop is a place to stand in, not a state, a time or an event that happened there
+var NOT_A_PLACE = /^\d{3,4}\b|\b(emirate|kingdom|empire|caliphate|dynasty|sultanate|republic|province|duchy|county of|massacre|battle|siege|sack of|expedition|raid|campaign|treaty|war|revolt|rebellion|uprising|riot|attack|bombing|earthquake|fire of|flood of|history of|culture of|list of|timeline)\b/i;
+var NOT_A_PLACE_DESC = /\b(former (country|state|kingdom)|historical (state|country|period|region)|event|battle|conflict|massacre|novel|film|song|album|person|politician|writer|poet|painter|footballer|singer|actor|actress)\b/i;
 function walkOrder(start, stops) { // nearest next, from where the site's own point is (often its gate or heart)
   var left = stops.slice(), out = [], at = start;
   while (left.length) { left.sort(function (a, b) { return km(at, a) - km(at, b); }); at = left.shift(); out.push(at); }
@@ -944,7 +947,7 @@ function freeTour(s) {
           .then(function (d) {
             var by = {}; (d.query.pages || []).forEach(function (x) { by[x.pageid] = x; });
             var stops = near.slice(0, 20).map(function (x) { var q = by[x.pageid] || {}; return { title: x.title, lat: x.lat, lon: x.lon, text: q.extract || '', desc: q.description || '', img: q.thumbnail && q.thumbnail.source }; })
-              .filter(function (x) { return x.text.length > 80 && !NOT_A_STOP.test(x.title) && !NOT_A_STOP.test(x.desc); }).slice(0, 9);
+              .filter(function (x) { return x.text.length > 80 && !NOT_A_STOP.test(x.title) && !NOT_A_STOP.test(x.desc) && !NOT_A_PLACE.test(x.title) && !NOT_A_PLACE_DESC.test(x.desc); }).slice(0, 9);
             return { p: p, at: at, stops: walkOrder(at, stops) };
           });
       });
