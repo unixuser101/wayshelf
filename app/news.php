@@ -15,6 +15,7 @@ declare(strict_types=1);
 
 const KEEP = 30 * 60;           // a place's news is asked for again after half an hour
 const MOST = 20;
+const FRESH = 5 * 86400;      // news older than five days is not today's
 
 $root = dirname(__DIR__) . '/_wayshelf_news';
 header('X-Content-Type-Options: nosniff');
@@ -29,20 +30,26 @@ function reply(int $code, array $d): void {
     exit;
 }
 function name_ok(string $s): bool { return $s === '' || (mb_strlen($s) <= 60 && preg_match('/^[\p{L}\p{M}0-9 .,\'’()-]+$/u', $s) === 1); }
+$why = '';                      // why the news could not be reached, said with the error (no secrets in it)
 function fetch_url(string $url): ?string {
+    global $why;
     $ua = 'Mozilla/5.0 (compatible; Wayshelf news; +https://github.com/unixuser101/wayshelf)';
     if (function_exists('curl_init')) {
         $c = curl_init($url);
         curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3, CURLOPT_TIMEOUT => 10,
             CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_USERAGENT => $ua, CURLOPT_HTTPHEADER => ['Accept: application/rss+xml, application/xml']]);
         $body = curl_exec($c);
-        $ok = $body !== false && (int)curl_getinfo($c, CURLINFO_RESPONSE_CODE) === 200;
+        $code = (int)curl_getinfo($c, CURLINFO_RESPONSE_CODE);
+        $why = $body === false ? 'curl: ' . curl_error($c) : 'HTTP ' . $code;
         curl_close($c);
-        return $ok ? (string)$body : null;
+        return $body !== false && $code === 200 ? (string)$body : null;
     }
-    $ctx = stream_context_create(['http' => ['timeout' => 10, 'header' => "User-Agent: $ua\r\n"]]);
+    if (!ini_get('allow_url_fopen')) { $why = 'no curl and no allow_url_fopen'; return null; }
+    $ctx = stream_context_create(['http' => ['timeout' => 10, 'header' => "User-Agent: $ua\r\n", 'ignore_errors' => true]]);
     $body = @file_get_contents($url, false, $ctx);
-    return $body === false ? null : $body;
+    $status = isset($http_response_header[0]) ? (string)$http_response_header[0] : 'no answer';
+    $why = $status;
+    return $body !== false && strpos($status, ' 200') !== false ? $body : null;
 }
 
 $country = trim((string)($_GET['c'] ?? ''));
@@ -55,17 +62,19 @@ if (!is_dir($root)) {
     @file_put_contents($root . '/index.html', '');
 }
 $now = time();
-$file = $root . '/' . hash('sha256', mb_strtolower($country . '|' . $place)) . '.json';
-$kept = json_decode((string)@file_get_contents($file), true);
-if (is_array($kept) && ($kept['at'] ?? 0) > $now - KEEP) { reply(200, $kept); }
-
 // the place and its country, with the words that mean a journey could be affected
+// (a place named after its country, such as Panama City, is asked about as the country: Panama City in Florida is not it)
 $where = '"' . $country . '"';
-if ($place !== '' && mb_strtolower($place) !== mb_strtolower($country)) { $where = '("' . $place . '" OR "' . $country . '")'; }
+$lp = mb_strtolower($place); $lc = mb_strtolower($country);
+if ($place !== '' && !str_contains($lp, $lc) && !str_contains($lc, $lp)) { $where = '("' . $place . '" OR "' . $country . '")'; }
 $what = '(storm OR hurricane OR typhoon OR cyclone OR flood OR flooding OR landslide OR earthquake OR tsunami OR volcano OR eruption OR wildfire OR heatwave'
       . ' OR snowstorm OR strike OR strikes OR protest OR protests OR unrest OR riot OR curfew OR blockade OR roadblock OR "state of emergency"'
       . ' OR evacuation OR airport OR flights OR cancelled OR delays OR closure OR closed OR border OR "travel advice" OR "travel warning" OR tourists OR outage OR outbreak)';
 $url = 'https://news.google.com/rss/search?' . http_build_query(['q' => $where . ' ' . $what . ' when:4d', 'hl' => 'en-GB', 'gl' => 'GB', 'ceid' => 'GB:en']);
+
+$file = $root . '/' . hash('sha256', $url) . '.json';     // kept by the question asked, so a better question is asked afresh
+$kept = json_decode((string)@file_get_contents($file), true);
+if (is_array($kept) && ($kept['at'] ?? 0) > $now - KEEP) { reply(200, $kept); }
 
 $xml = fetch_url($url);
 $items = [];
@@ -81,7 +90,7 @@ if ($xml !== null) {
         $link = (string)$it->link;
         $when = strtotime(preg_replace('/^[A-Za-z]{3},\s*/', '', (string)$it->pubDate) ?? '') ?: 0;     // the date alone: a wrong weekday would move it
         $key = mb_strtolower(preg_replace('/\W+/u', '', $title) ?? $title);
-        if ($title === '' || !preg_match('#^https://#', $link) || isset($seen[$key])) { continue; }
+        if ($title === '' || !preg_match('#^https://#', $link) || isset($seen[$key]) || $when < $now - FRESH) { continue; }     // only the last few days
         $seen[$key] = true;
         $items[] = ['t' => $title, 's' => $source, 'u' => $link, 'd' => $when ? gmdate('c', $when) : ''];
     }
@@ -90,7 +99,7 @@ if ($xml !== null) {
 } elseif (is_array($kept)) {
     reply(200, $kept);          // the news could not be reached: the last we had is better than none
 } else {
-    reply(502, ['error' => 'The news could not be reached just now.']);
+    reply(502, ['error' => 'The news could not be reached just now.', 'why' => $why]);
 }
 
 $out = ['items' => $items, 'at' => $now];
