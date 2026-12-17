@@ -41,7 +41,8 @@ Everything else here is the **source code**, to read, run or host yourself. All 
   the UK's travel advice and the news (storms, strikes, airports) where you are.
 - **Your guide**: at UNESCO World Heritage sites on your trips, Jasper or Celeste shows you round, stop by stop in walking
   order, read aloud and ready with no signal. Free from Wikipedia; written in the guide's own words, with questions
-  answered, with your own Claude, Gemini or ChatGPT key.
+  answered, with your own Claude, Gemini or ChatGPT key. With Gemini: **talk to your guide** out loud, and tours recorded
+  in a natural English voice for no signal. **What am I looking at?** points the camera and your guide tells you.
 - **Flights on the day**: a Live status link for every flight, and with your own free FlightAware key (More, Connections)
   its gate, delays and baggage belt right in What's next.
 - **Here and now**: the local time, weather and money of the place you are in, with a currency converter.

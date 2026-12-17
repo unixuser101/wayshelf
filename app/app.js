@@ -799,7 +799,7 @@ function newsWhere(t) {
   var cc = ccOf(g);
   return cc ? { cc: cc, country: landName(cc), place: String((g.n || n || '').split(',')[0]).trim(), lat: g.lat, lon: g.lon } : null;
 }
-function newsButton(t) { return newsWhere(t) ? '<button class="btn ghost small" data-news="' + h(t.id) + '">📰 Local news</button>' : ''; }
+function newsButton(t) { return newsWhere(t) ? '<button class="btn ghost small" data-news="' + h(t.id) + '">📰 Local news</button>' + (aiChosen() ? '<button class="btn ghost small" data-look="' + h(t.id) + '">📷 What am I looking at?</button>' : '') : ''; }
 var FCDO_ALERT = { avoid_all_but_essential_travel_to_parts: 'advises against all but essential travel to parts of the country',
   avoid_all_travel_to_parts: 'advises against all travel to parts of the country',
   avoid_all_but_essential_travel_to_whole_country: 'advises against all but essential travel to the whole country',
@@ -899,7 +899,7 @@ function newsSheet(t) {
    Fetched by itself, on Wi-Fi when the phone says (never on mobile data or with Data Saver), for the trips under way and
    those starting within a week; the guide offers itself when the traveller's location shows them at a site. */
 var GUIDE_DEFAULTS = { persona: 'jasper', names: { jasper: 'Jasper', celeste: 'Celeste' }, ai: '', voice: '' };
-function guideSet() { var o = {}; try { o = JSON.parse(localStorage.getItem('ws-guide') || '{}') || {}; } catch (e) {} return { persona: o.persona || 'jasper', names: Object.assign({}, GUIDE_DEFAULTS.names, o.names || {}), ai: o.ai || '', voice: o.voice || '' }; }
+function guideSet() { var o = {}; try { o = JSON.parse(localStorage.getItem('ws-guide') || '{}') || {}; } catch (e) {} return { persona: o.persona || 'jasper', names: Object.assign({}, GUIDE_DEFAULTS.names, o.names || {}), ai: o.ai || '', voice: o.voice || '', rec: o.rec || '', gvoice: o.gvoice || {} }; }
 function saveGuideSet(g) { try { localStorage.setItem('ws-guide', JSON.stringify(g)); } catch (e) {} }
 var PERSONAS = {
   jasper: { he: 'he', style: 'a calm, courteous English gentleman with a dry wit: precise, unhurried and quietly amused, the perfect butler turned scholar. Speaks in measured British English, addresses the traveller warmly but formally, and allows himself the occasional understated joke.', pitch: 0.9, rate: 0.95, voice: /male|daniel|arthur|oliver|george|ryan|thomas|gbd|gbb|rjs|-m\d/i },
@@ -1051,7 +1051,8 @@ function makeGuide(s, withAI) {
       var stale = g.ai && (g.ai.by !== id || g.ai.persona !== guideSet().persona);
       if (!id || (g.ai && !stale)) return g;
       return aiTour(s, f, id).then(function (a) { g.ai = a; return g; }, function (e) { g.aiError = e.message; return g; });
-    }).then(function (x) { return DB.put('guides', x).then(function () { return x; }); });
+    }).then(function (x) { delete x.audioError; return withAI && recorder() ? recordTour(x) : x; })
+      .then(function (x) { return DB.put('guides', x).then(function () { return x; }); });
   });
 }
 function onWifi() { var c = navigator.connection; return navigator.onLine && !(c && (c.saveData || c.type === 'cellular')); }
@@ -1075,7 +1076,8 @@ function syncGuides(now, opts) {
       lists.forEach(function (l) { l.forEach(function (s) { if (!seen[s.id]) { seen[s.id] = 1; sites.push(s); } }); });
       var done = 0; if (opts.step) opts.step(0, sites.length);
       return sites.reduce(function (q, s) { return q.then(function () { return getGuide(s.id).then(function (g) {
-        var ai = aiChosen(), want = opts.again || !g || !g.free || (ai && (!g.ai || g.ai.by !== ai || g.ai.persona !== guideSet().persona) && !g.aiError);
+        var ai = aiChosen(), want = opts.again || !g || !g.free || (ai && (!g.ai || g.ai.by !== ai || g.ai.persona !== guideSet().persona) && !g.aiError)
+          || (recorder() && !g.audioError && tourParts(g).some(function (p) { return !recordedPart(g, p.k, p.text); }));
         if (!want) return;
         var fresh = opts.again && g ? DB.del('guides', s.id).catch(function () {}) : Promise.resolve();
         return fresh.then(function () { return makeGuide(s, true); }).then(function () { made++; }, function () {});
@@ -1118,7 +1120,7 @@ function say(text, done) {
     speechSynthesis.speak(u);
   })();
 }
-function hush() { SPEAK.on = false; if (window.speechSynthesis) speechSynthesis.cancel(); }
+function hush() { SPEAK.on = false; if (window.speechSynthesis) speechSynthesis.cancel(); if (typeof PLAYER !== 'undefined' && PLAYER) { try { PLAYER.pause(); } catch (e) {} PLAYER = null; } }
 
 /* ---- the guide's page ---- */
 function guideView(id) {
@@ -1141,8 +1143,9 @@ function guideView(id) {
       + (pic(f.pic) ? '<figure class="gd-hero"><img src="' + pic(f.pic) + '" alt=""></figure>' : '')
       + '<p class="kicker">UNESCO World Heritage · ' + h(s.cc.map(landName).join(', ')) + (s.year ? ' · ' + s.year : '') + '</p><h1 class="page-title">' + h(s.n) + '</h1>'
       + '<div class="gd-who"><span class="gd-face">' + (set.persona === 'jasper' ? '🎩' : '🌙') + '</span><span><b>' + h(name) + '</b> is your guide' + (ai ? '' : ' · reading from Wikipedia') + '<br><small>'
-      + (ai ? 'Tour written by ' + h(AI[ai.by].name) + ' · ' : '') + (navigator.onLine ? 'Ready offline' : 'Offline: all here') + '</small></span>'
+      + (ai ? 'Tour written by ' + h(AI[ai.by].name) + ' · ' : '') + (recordedPart(g, 'intro', intro) ? 'Recorded voice · ' : '') + (navigator.onLine ? 'Ready offline' : 'Offline: all here') + '</small></span>'
       + '<button class="btn small" id="gdPlay">▶ Listen</button></div>'
+      + (aiChosen() ? '<p class="gd-talk">' + (connKey('gemini') ? '<button class="btn gd-talkbtn" id="gdTalk">🎙️ Talk to ' + h(name) + '</button>' : '') + '<button class="btn ghost" id="gdLook">📷 What am I looking at?</button></p>' : '')
       + '<section class="gd-part" data-say="intro"><h2>Welcome</h2><div class="prose">' + paras(intro) + '</div><button class="link" data-play="intro">▶ Listen to this</button></section>'
       + (stops.length ? '<h2 class="gd-h">The tour · ' + stops.length + ' stops</h2>' + stops.map(function (x, i) {
         var fs = f.stops[i] || {};
@@ -1160,11 +1163,14 @@ function guideView(id) {
       var textOf = function (k) { return k === 'intro' ? intro : k === 'closing' ? ai.closing : stops[+k].title + '. ' + stops[+k].text; };
       var mark = function (k) { $$('.gd-part').forEach(function (p) { p.classList.toggle('speaking', p.dataset.say === k); }); var el = $('.gd-part[data-say="' + k + '"]'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
       var play = function (k, all) {
-        mark(k); $('#gdPlay').textContent = '⏸ Pause';
-        say(textOf(k), function () { var n = order[order.indexOf(k) + 1]; if (all && n && n !== 'closing' && k === 'intro') play(n, false); else if (all && n === 'closing') play(n, false); else { $('#gdPlay').textContent = '▶ Listen'; mark(''); } });
+        if (!$('#gdPlay')) return; mark(k); $('#gdPlay').textContent = '⏸ Pause';
+        var rec = recordedPart(g, k, textOf(k));
+        (rec ? function (cb) { playBlob(rec, cb); } : function (cb) { say(textOf(k), cb); })(function () { var n = order[order.indexOf(k) + 1]; if (all && n && n !== 'closing' && k === 'intro') play(n, false); else if (all && n === 'closing') play(n, false); else { var pb = $('#gdPlay'); if (pb) pb.textContent = '▶ Listen'; mark(''); } });
       };
       $('#gdPlay').onclick = function () { if (SPEAK.on) { hush(); this.textContent = '▶ Listen'; mark(''); } else play('intro', true); };
       $$('[data-play]').forEach(function (b) { b.onclick = function () { play(b.dataset.play, false); }; });
+      var talk = $('#gdTalk'); if (talk) talk.onclick = function () { liveSheet(s, g); };
+      var look = $('#gdLook'); if (look) look.onclick = function () { DB.all('trips').then(function (ts) { var t = ts.filter(function (x) { return stage(x) === 'away'; })[0]; lookSheet({ site: s, guide: g, tripId: t ? t.id : '', place: s.n, cc: s.cc[0] }); }); };
       var go = $('#gdGo');
       if (go) {
         var chat = [];
@@ -1191,7 +1197,7 @@ function guidesSection(t) {
       return '<section id="guides"><p class="kicker">Your guide</p><h2>World Heritage on this trip</h2><p class="small">' + h(guideName()) + ' can show you round '
         + (ss.length === 1 ? 'this site' : 'these ' + ss.length + ' sites') + '. ' + (ready === ss.length ? 'All ready with no signal.' : ready + ' of ' + ss.length + ' ready with no signal. They download by themselves on Wi-Fi in the week before, or tap Download tours now.') + '</p>'
         + '<div class="card menu">' + ss.map(function (s, i) {
-          var g = gs[i]; return '<a href="#/guide/' + h(s.id) + '"><span class="big">🏛️</span><span><b>' + h(s.n) + '</b><small>' + (g && g.free ? (g.ai ? '✓ Ready offline · by ' + h(AI[g.ai.by].name) : '✓ Ready offline') : 'Not downloaded yet') + '</small></span><span class="go">›</span></a>';
+          var g = gs[i], mb = sizeOf(g) / 1048576; return '<a href="#/guide/' + h(s.id) + '"><span class="big">🏛️</span><span><b>' + h(s.n) + '</b><small>' + (g && g.free ? (g.ai ? '✓ Ready offline · by ' + h(AI[g.ai.by].name) : '✓ Ready offline') + (mb ? ' · recorded voice, ' + (mb < 1 ? '<1' : Math.round(mb)) + ' MB' : '') : 'Not downloaded yet') + '</small></span><span class="go">›</span></a>';
         }).join('') + '</div><p class="row-btns">' + (ready < ss.length ? '<button class="btn small" data-act="guides-now" data-id="' + h(t.id) + '">⬇ Download tours now</button>'
           : '<button class="link" data-act="guides-now" data-id="' + h(t.id) + '" data-again="1">⬇ Download them again</button>') + '</p></section>';
     });
@@ -1224,7 +1230,12 @@ function guideSettingsHTML() {
     }).join('') + '</div>'
     + '<label class="field"><span>Your guide\'s name</span><input id="gdName" value="' + h(g.names[g.persona]) + '" maxlength="24"></label>'
     + '<label class="field"><span>Voice</span><select id="gdVoice"><option value="">The best British voice on this phone</option>' + vs.map(function (v) { return '<option value="' + h(v.voiceURI) + '"' + (g.voice === v.voiceURI ? ' selected' : '') + '>' + h(v.name) + ' (' + h(v.lang) + ')</option>'; }).join('') + '</select></label>'
-    + '<p class="row-btns"><button class="btn ghost small" id="gdHear">▶ Hear ' + h(g.names[g.persona]) + '</button> <button class="btn small" data-act="guides-now">⬇ Download tours now</button></p>'
+    + (connKey('gemini') || connKey('openai') ? '<label class="field"><span>Tours read in</span><select id="gdRec">'
+        + (connKey('gemini') ? '<option value="gemini"' + (recorder() === 'gemini' ? ' selected' : '') + '>A natural voice, recorded by Gemini (about 2 MB a minute)</option>' : '')
+        + (connKey('openai') && Date.now() < Date.UTC(2027, 0, 6) ? '<option value="openai"' + (recorder() === 'openai' ? ' selected' : '') + '>A natural voice, recorded by ChatGPT (until 6 January 2027)</option>' : '')
+        + '<option value="phone"' + (!recorder() ? ' selected' : '') + '>The phone\'s own voice (nothing to download)</option></select></label>' : '')
+    + (connKey('gemini') ? '<label class="field"><span>' + h(g.names[g.persona]) + '\'s voice with Gemini</span><select id="gdGem">' + GEM_VOICES[g.persona === 'jasper' ? 'male' : 'female'].map(function (v) { return '<option' + (geminiVoice(g.persona) === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '</select></label>' : '')
+    + '<p class="row-btns"><button class="btn ghost small" id="gdHear">▶ Hear ' + h(g.names[g.persona]) + '</button> <button class="btn small" data-act="guides-now">⬇ Download tours now</button></p><p class="small" id="gdHearNote" hidden></p>'
     + '<p class="small" id="gdCount"></p>'
     + (ais.length > 1 ? '<label class="field"><span>Tours written by</span><select id="gdAI">' + ais.map(function (i) { return '<option value="' + i + '"' + (aiChosen() === i ? ' selected' : '') + '>' + AI[i].name + '</option>'; }).join('') + '</select></label>'
       : ais.length ? '<p class="small">Tours are written by ' + AI[ais[0]].name + ', with your key.</p>' : '<p class="small">Free tours come from Wikipedia. Link Claude, Gemini or ChatGPT below for tours written in ' + h(g.names[g.persona]) + '\'s own words, and to ask questions.</p>')
@@ -1237,10 +1248,360 @@ function wireGuideSettings(redraw) {
   var v = $('#gdVoice'); if (v) v.onchange = function () { g.voice = v.value; saveGuideSet(g); };
   var a = $('#gdAI'); if (a) a.onchange = function () { g.ai = a.value; saveGuideSet(g); };
   var c = $('#gdCount'); if (c) DB.all('guides').then(function (l) { l = l.filter(function (x) { return x.free; }); c.textContent = l.length ? (l.length === 1 ? 'One tour' : l.length + ' tours') + ' on this phone, ready with no signal. Download tours now fetches them for all your trips to come.' : 'Download tours now fetches the tours for all your trips to come.'; }).catch(function () {});
-  var hear = $('#gdHear'); if (hear) hear.onclick = function () { say(g.persona === 'jasper' ? 'Good afternoon. I am ' + g.names.jasper + ', and I shall be your guide. Do mind the step.' : 'Hello. I\'m ' + g.names.celeste + '. Shall we begin? There is so much here worth seeing.'); };
+  var r = $('#gdRec'); if (r) r.onchange = function () { g.rec = r.value; saveGuideSet(g); };
+  var gm = $('#gdGem'); if (gm) gm.onchange = function () { g.gvoice = Object.assign({}, g.gvoice); g.gvoice[g.persona] = gm.value; saveGuideSet(g); };
+  var hear = $('#gdHear'); if (hear) hear.onclick = function () {
+    var line = g.persona === 'jasper' ? 'Good afternoon. I am ' + g.names.jasper + ', and I shall be your guide. Do mind the step.' : 'Hello. I\'m ' + g.names.celeste + '. Shall we begin? There is so much here worth seeing.';
+    var id = recorder(), note = $('#gdHearNote');
+    if (!id || !navigator.onLine) { say(line); return; }
+    hear.disabled = true; hear.textContent = 'Recording a sample…';
+    speakToBlob(id, line, g.persona).then(function (b) { hear.disabled = false; hear.textContent = '▶ Hear ' + g.names[g.persona]; playBlob(b); },
+      function (e) { hear.disabled = false; hear.textContent = '▶ Hear ' + g.names[g.persona]; if (note) { note.hidden = false; note.textContent = AI[id].name + ' could not record: ' + e.message + ' The phone\'s own voice is used meanwhile.'; } say(line); });
+  };
 }
 if (window.speechSynthesis) speechSynthesis.onvoiceschanged = function () { var v = $('#gdVoice'); if (v && v.options.length < 2 && /#\/more/.test(location.hash)) route(); };
 window.addEventListener('online', function () { setTimeout(function () { syncGuides(); }, 3000); });
+
+
+/* ---------- the guide's own voice: recorded ahead in a natural voice, and talking live with Gemini ----------
+   Recorded: with a Gemini key (or, until OpenAI retires its speech models in January 2027, a ChatGPT key), each part of a
+   tour (welcome, every stop, farewell) is recorded once in the guide's voice when the tour downloads, and kept with it,
+   so it plays with no signal: Gemini's speech comes as 24 kHz sound, kept at 16 kHz (about 2 MB a minute); ChatGPT's as
+   MP3. A part whose words change is recorded again. Without either, the phone's own British voice reads it.
+   Live: with a Gemini key and a signal, Talk to the guide opens a conversation by voice (the Gemini Live API, from the
+   phone straight to Google): the microphone at 16 kHz in, the guide's voice at 24 kHz out, what both say written as
+   captions, the guide stopping when interrupted. The guide knows the site, its stops and the nearest one to the
+   traveller. Sessions last up to 15 minutes. */
+var GEM_VOICES = { male: ['Charon', 'Sadaltager', 'Iapetus', 'Algenib', 'Rasalgethi', 'Orus'], female: ['Vindemiatrix', 'Despina', 'Achernar', 'Sulafat', 'Gacrux', 'Kore'] };
+var OAI_VOICES = { jasper: 'fable', celeste: 'sage' };
+function geminiVoice(persona) { var g = guideSet(); return (g.gvoice && g.gvoice[persona]) || (persona === 'jasper' ? 'Charon' : 'Vindemiatrix'); }
+function accentLine(persona) {
+  return persona === 'jasper' ? 'Speak English with a refined southern English accent (Received Pronunciation): a calm, warm, measured older gentleman, unhurried, with a hint of dry amusement.'
+    : 'Speak English with a refined southern English accent (Received Pronunciation): a cool, elegant, softly spoken woman, poised and unhurried, with a quiet sense of wonder.';
+}
+/* which voice records the tours: the traveller's choice, else Gemini's, else ChatGPT's (while it lasts), else none */
+function recorder() {
+  var g = guideSet(), ok = function (i) { return connKey(i) && (i !== 'openai' || Date.now() < Date.UTC(2027, 0, 6)); };
+  if (g.rec === 'phone') return '';
+  if (g.rec && ok(g.rec)) return g.rec;
+  return ok('gemini') ? 'gemini' : ok('openai') ? 'openai' : '';
+}
+function sigOf(s) { var x = 0; s = String(s); for (var i = 0; i < s.length; i++) x = (x * 31 + s.charCodeAt(i)) | 0; return (x >>> 0).toString(36) + s.length; }
+function ttsModel(id, key) {
+  var k = 'ws-tts-' + id, was = null; try { was = JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) {}
+  if (was && was.key === key.slice(-6) && Date.now() - was.at < 30 * 864e5) return Promise.resolve(was.m);
+  var find = id === 'gemini'
+    ? fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=' + encodeURIComponent(key)).then(aiJson).then(function (j) {
+      var l = (j.models || []).filter(function (m) { return /tts/.test(m.name) && (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0 && !/lite|pro/.test(m.name); }).map(function (m) { return m.name.replace(/^models\//, ''); });
+      return newest(l) || 'gemini-3.8-flash-tts'; })
+    : fetch('https://api.openai.com/v1/models', { headers: aiHead('openai', key) }).then(aiJson).then(function (j) {
+      var l = (j.data || []).map(function (m) { return m.id; }).filter(function (i) { return /tts/.test(i) && !/^tts-1/.test(i); });
+      return l.indexOf('gpt-4o-mini-tts') >= 0 ? 'gpt-4o-mini-tts' : newest(l) || 'gpt-4o-mini-tts'; });
+  return find.then(function (m) { try { localStorage.setItem(k, JSON.stringify({ m: m, key: key.slice(-6), at: Date.now() })); } catch (e) {} return m; });
+}
+function b64ToBytes(b) { var s = atob(b), a = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; }
+function bytesToB64(a) { var s = '', n = 0x8000; for (var i = 0; i < a.length; i += n) s += String.fromCharCode.apply(null, a.subarray(i, i + n)); return btoa(s); }
+/* 16-bit sound at one rate made into a WAV at another (Gemini's 24 kHz kept at 16 kHz: speech loses nothing) */
+function pcmToWav(bytes, from, to) {
+  var src = new Int16Array(bytes.buffer, bytes.byteOffset, Math.floor(bytes.byteLength / 2)), r = from / to, n = Math.floor(src.length / r), out = new Int16Array(n);
+  for (var i = 0; i < n; i++) { var a = i * r, j = Math.floor(a), f = a - j; out[i] = j + 1 < src.length ? Math.round(src[j] * (1 - f) + src[j + 1] * f) : src[j]; }
+  var buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf), w = function (o, s) { for (var k = 0; k < s.length; k++) v.setUint8(o + k, s.charCodeAt(k)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, to, true); v.setUint32(28, to * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+  new Int16Array(buf, 44).set(out);
+  return new Blob([buf], { type: 'audio/wav' });
+}
+/* one part of a tour, spoken by the guide's natural voice: a Blob of sound */
+function speakToBlob(id, text, persona) {
+  var key = connKey(id);
+  return ttsModel(id, key).then(function (model) {
+    if (id === 'gemini') {
+      return fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key), { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: accentLine(persona) + ' Read the following aloud as a tour guide, exactly as written:\n\n' + text }] }],
+          generationConfig: { responseModalities: ['AUDIO'], speechConfig: { languageCode: 'en-GB', voiceConfig: { prebuiltVoiceConfig: { voiceName: geminiVoice(persona) } } } } }) })
+        .then(aiJson).then(function (j) {
+          var parts = ((((j.candidates || [])[0] || {}).content || {}).parts || []).filter(function (p) { return p.inlineData && p.inlineData.data; });
+          if (!parts.length) throw new Error('Gemini sent no sound back.');
+          var all = parts.map(function (p) { return b64ToBytes(p.inlineData.data); }), len = all.reduce(function (a, b) { return a + b.length; }, 0), one = new Uint8Array(len), at = 0;
+          all.forEach(function (b) { one.set(b, at); at += b.length; });
+          var rate = +((parts[0].inlineData.mimeType || '').match(/rate=(\d+)/) || [0, 24000])[1];
+          return pcmToWav(one, rate, 16000);
+        });
+    }
+    return fetch('https://api.openai.com/v1/audio/speech', { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, aiHead('openai', key)),
+      body: JSON.stringify({ model: model, voice: OAI_VOICES[persona], input: String(text).slice(0, 4000), instructions: accentLine(persona), response_format: 'mp3' }) })
+      .then(function (r) { if (!r.ok) return aiJson(r); return r.blob(); });
+  });
+}
+/* a tour's parts, each with the words it says */
+function tourParts(g) {
+  var set = guideSet(), ai = g.ai && g.ai.persona === set.persona ? g.ai : null, f = g.free || { stops: [] }, out = [];
+  out.push({ k: 'intro', text: ai ? ai.intro : f.intro });
+  (ai ? ai.stops : f.stops).forEach(function (x, i) { out.push({ k: String(i), text: x.title + '. ' + x.text }); });
+  if (ai && ai.closing) out.push({ k: 'closing', text: ai.closing });
+  return out.filter(function (p) { return p.text && p.text.trim(); });
+}
+/* each part recorded once in the guide's voice; a part already recorded with these words is kept */
+function recordTour(g) {
+  var id = recorder(), persona = guideSet().persona; if (!id || !navigator.onLine) return Promise.resolve(g);
+  var who = id + '|' + persona + '|' + (id === 'gemini' ? geminiVoice(persona) : OAI_VOICES[persona]);
+  var a = g.audio && g.audio.who === who ? g.audio : { who: who, parts: {} };
+  return tourParts(g).reduce(function (p, part) {
+    return p.then(function () {
+      var sig = sigOf(part.text), had = a.parts[part.k];
+      if (had && had.sig === sig) return;
+      return speakToBlob(id, part.text, persona).then(function (b) { a.parts[part.k] = { sig: sig, blob: b }; }, function (e) { g.audioError = e.message; });
+    });
+  }, Promise.resolve()).then(function () { g.audio = a; return g; });
+}
+function recordedPart(g, k, text) {     // the recording of this part, if it says these words in this guide's voice
+  var id = recorder(), persona = guideSet().persona; if (!g || !g.audio || !id) return null;
+  var who = id + '|' + persona + '|' + (id === 'gemini' ? geminiVoice(persona) : OAI_VOICES[persona]);
+  var p = g.audio.who === who && g.audio.parts[k];
+  return p && p.sig === sigOf(text) && p.blob instanceof Blob ? p.blob : null;
+}
+var PLAYER = null;
+function playBlob(b, done) {
+  hush();
+  var a = new Audio(URL.createObjectURL(b)); PLAYER = a; SPEAK.on = true;
+  a.onended = function () { SPEAK.on = false; URL.revokeObjectURL(a.src); if (PLAYER === a) PLAYER = null; if (done) done(); };
+  a.onerror = function () { SPEAK.on = false; if (done) done(); };
+  a.play().catch(function () { SPEAK.on = false; if (done) done(); });
+}
+function sizeOf(g) { var n = 0; if (g && g.audio) Object.keys(g.audio.parts).forEach(function (k) { var b = g.audio.parts[k].blob; if (b && b.size) n += b.size; }); return n; }
+
+/* ---- talking live with the guide (Gemini Live API) ---- */
+var LIVE = null;
+function liveModel(key) {
+  var k = 'ws-live-gemini', was = null; try { was = JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) {}
+  if (was && was.key === key.slice(-6) && Date.now() - was.at < 30 * 864e5) return Promise.resolve(was.m);
+  return fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=' + encodeURIComponent(key)).then(aiJson).then(function (j) {
+    var l = (j.models || []).filter(function (m) { return (m.supportedGenerationMethods || []).indexOf('bidiGenerateContent') >= 0 && /live/.test(m.name) && !/thinking/.test(m.name); }).map(function (m) { return m.name.replace(/^models\//, ''); });
+    var m = l.filter(function (n) { return !/preview/.test(n); })[0] ? newest(l.filter(function (n) { return !/preview/.test(n); })) : newest(l);
+    m = m || 'gemini-3.8-live';
+    try { localStorage.setItem(k, JSON.stringify({ m: m, key: key.slice(-6), at: Date.now() })); } catch (e) {}
+    return m;
+  });
+}
+function liveSheet(s, g) {
+  var sh = $('#sheet'), set = guideSet(), name = guideName(set), key = connKey('gemini');
+  if (!key || !sh) return;
+  hush();
+  sh.innerHTML = '<div class="sheet-in live-sheet"><div class="lv-face ' + set.persona + '" id="lvFace"><span>' + (set.persona === 'jasper' ? '🎩' : '🌙') + '</span></div>'
+    + '<h3>' + h(name) + '</h3><p class="small" id="lvState">Connecting…</p><div class="lv-cap" id="lvCap"></div>'
+    + '<p class="row-btns lv-btns"><button class="btn ghost small" id="lvMute">🎙️ Mute</button> <button class="btn small" id="lvEnd">End</button></p>'
+    + '<p class="small lv-note">A conversation with Gemini, with your own key: what you say goes to Google while you talk. Up to 15 minutes.</p></div>';
+  sh.hidden = false;
+  var state = function (t) { var e = $('#lvState'); if (e) e.textContent = t; };
+  var cap = function (who, t, add) {
+    var c = $('#lvCap'); if (!c) return;
+    var last = c.lastElementChild;
+    if (add && last && last.dataset.who === who) last.textContent += t; else { var p = document.createElement('p'); p.dataset.who = who; p.className = 'lv-' + who; p.textContent = t; c.appendChild(p); }
+    c.scrollTop = c.scrollHeight;
+  };
+  var me = hereGet(), f = g && g.free, near = '';
+  if (me && f && Date.now() - me.at < 30 * 60e3) {
+    var all = [{ title: s.n, lat: f.lat, lon: f.lon }].concat(f.stops).filter(function (x) { return x.lat != null; }).sort(function (a, b) { return km(me, a) - km(me, b); });
+    if (all[0]) near = ' The traveller is about ' + Math.round(km(me, all[0]) * 1000) + ' metres from ' + all[0].title + '.';
+  }
+  var system = guideSystem(s, f, set.persona) + ' ' + accentLine(set.persona) + ' This is a spoken conversation while the traveller walks round the site: keep each answer short and natural (a few sentences), offer to say more, and never read lists aloud.' + near
+    + (g && g.ai ? ' Your written tour said: ' + g.ai.intro + ' ' + g.ai.stops.map(function (x) { return x.title + ': ' + x.text; }).join(' ') : '');
+  var L = LIVE = { ws: null, mic: null, ctx: null, play: null, next: 0, srcs: [], muted: false, ended: false, timer: null, lock: null };
+  var end = function (why) {
+    if (L.ended) return; L.ended = true;
+    try { L.ws && L.ws.close(); } catch (e) {}
+    try { L.mic && L.mic.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+    try { L.ctx && L.ctx.close(); } catch (e) {}
+    try { L.play && L.play.close(); } catch (e) {}
+    try { L.lock && L.lock.release(); } catch (e) {}
+    clearTimeout(L.timer); if (LIVE === L) LIVE = null;
+    if (why) state(why); else { sh.hidden = true; sh.innerHTML = ''; }
+    var f2 = $('#lvFace'); if (f2) f2.classList.remove('talking', 'listening');
+  };
+  $('#lvEnd').onclick = function () { end(''); };
+  $('#lvMute').onclick = function () { L.muted = !L.muted; this.textContent = L.muted ? '🎙️ Unmute' : '🎙️ Mute'; state(L.muted ? 'Muted: ' + name + ' cannot hear you' : 'Listening…'); };
+  if (!navigator.onLine) { end('Talking needs a signal. The written tour works without one.'); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { end('This browser cannot use the microphone.'); return; }
+  var playPcm = function (b64) {          // the guide's voice, 24 kHz, each piece queued after the last
+    if (!L.play) return;
+    var bytes = b64ToBytes(b64), pcm = new Int16Array(bytes.buffer, bytes.byteOffset, Math.floor(bytes.byteLength / 2));
+    var buf = L.play.createBuffer(1, pcm.length, 24000), ch = buf.getChannelData(0);
+    for (var i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
+    var src = L.play.createBufferSource(); src.buffer = buf; src.connect(L.play.destination);
+    var t = Math.max(L.play.currentTime + 0.05, L.next); src.start(t); L.next = t + buf.duration; L.srcs.push(src);
+    src.onended = function () { L.srcs = L.srcs.filter(function (x) { return x !== src; }); if (!L.srcs.length) { var fc = $('#lvFace'); if (fc) fc.classList.remove('talking'); state(L.muted ? 'Muted' : 'Listening…'); } };
+    var fc = $('#lvFace'); if (fc) fc.classList.add('talking'); state(name + ' is speaking… (just talk to interrupt)');
+  };
+  var stopVoice = function () { L.srcs.forEach(function (x) { try { x.stop(); } catch (e) {} }); L.srcs = []; L.next = 0; };
+  Promise.all([navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }), liveModel(key)]).then(function (r) {
+    if (L.ended) { r[0].getTracks().forEach(function (t) { t.stop(); }); return; }
+    L.mic = r[0];
+    L.play = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+    L.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (w) { L.lock = w; }).catch(function () {});
+    var ws = L.ws = new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=' + encodeURIComponent(key));
+    ws.onopen = function () {
+      ws.send(JSON.stringify({ setup: { model: 'models/' + r[1],
+        generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: geminiVoice(set.persona) } } } },
+        systemInstruction: { parts: [{ text: system }] }, inputAudioTranscription: {}, outputAudioTranscription: {} } }));
+    };
+    ws.onmessage = function (ev) {
+      (typeof ev.data === 'string' ? Promise.resolve(ev.data) : ev.data.text ? ev.data.text() : Promise.resolve(new TextDecoder().decode(ev.data))).then(function (t) {
+        var m = {}; try { m = JSON.parse(t); } catch (e) { return; }
+        if (m.setupComplete) {
+          state('Listening…'); startMic();
+          ws.send(JSON.stringify({ realtimeInput: { text: 'Greet me in a sentence or two, as my guide, and ask what I would like to know about ' + s.n + '.' } }));
+          L.timer = setTimeout(function () { end('Our 15 minutes are up. Tap Talk again to carry on.'); }, 15 * 60e3);
+        }
+        var c = m.serverContent;
+        if (c) {
+          if (c.interrupted) stopVoice();
+          ((c.modelTurn && c.modelTurn.parts) || []).forEach(function (p) { if (p.inlineData && p.inlineData.data && /audio/.test(p.inlineData.mimeType || 'audio')) playPcm(p.inlineData.data); });
+          if (c.inputTranscription && c.inputTranscription.text) cap('you', c.inputTranscription.text, true);
+          if (c.outputTranscription && c.outputTranscription.text) cap('guide', c.outputTranscription.text, true);
+          if (c.turnComplete) { var cc = $('#lvCap'); if (cc) cc.appendChild(Object.assign(document.createElement('span'), { className: 'lv-turn' })); }
+        }
+        if (m.goAway) state('The session is ending soon.');
+      });
+    };
+    ws.onerror = function () { if (!L.ended) state('The connection to Gemini failed.'); };
+    ws.onclose = function (ev) {
+      if (L.ended) return;
+      var why = ev.reason || '';
+      end(/api key|permission|unauthori[sz]ed/i.test(why) ? 'Gemini did not accept your key. Check it in Connections.' : why ? 'Gemini ended the conversation: ' + why.slice(0, 160) : 'The conversation ended.');
+    };
+    function startMic() {                 // the microphone, 16 kHz 16-bit, sent a tenth of a second at a time
+      var src = L.ctx.createMediaStreamSource(L.mic), rate = L.ctx.sampleRate, keep = [], keepN = 0;
+      var proc = L.ctx.createScriptProcessor(4096, 1, 1);
+      proc.onaudioprocess = function (e) {
+        if (L.ended || L.muted || ws.readyState !== 1) return;
+        var x = e.inputBuffer.getChannelData(0), ratio = rate / 16000, n = Math.floor(x.length / ratio), out = new Int16Array(n);
+        for (var i = 0; i < n; i++) { var a = Math.floor(i * ratio), b = Math.min(x.length, Math.floor((i + 1) * ratio)), sum = 0; for (var k = a; k < b; k++) sum += x[k]; var v = sum / Math.max(1, b - a); out[i] = Math.max(-32768, Math.min(32767, Math.round(v * 32767))); }
+        keep.push(out); keepN += n;
+        if (keepN >= 1600) {
+          var all = new Int16Array(keepN), at = 0; keep.forEach(function (c) { all.set(c, at); at += c.length; }); keep = []; keepN = 0;
+          ws.send(JSON.stringify({ realtimeInput: { audio: { data: bytesToB64(new Uint8Array(all.buffer)), mimeType: 'audio/pcm;rate=16000' } } }));
+        }
+      };
+      src.connect(proc); proc.connect(L.ctx.destination);
+      var fc = $('#lvFace'); if (fc) fc.classList.add('listening');
+    }
+  }, function (e) {
+    end(e && e.name === 'NotAllowedError' ? 'The microphone is off for Wayshelf. Allow it in your phone\'s settings to talk to ' + name + '.' : (e && e.message) || 'The microphone could not be used.');
+  });
+}
+
+
+/* ---------- What am I looking at? A photo from the camera, and the guide says what it is ----------
+   With the traveller's own Claude, Gemini or ChatGPT key and a signal: the phone's camera opens, the picture (made
+   small on the phone first) goes with what the guide knows (the site and its stops, or the day's place, and roughly
+   where the traveller is) to the AI the traveller chose, and the answer comes back in the guide's own words, read aloud.
+   The picture can be kept with the trip's photos, and the site's in the passport. Nothing else is kept or sent. */
+function lookAsk(id, system, text, jpeg64) {
+  var k = connKey(id);
+  return aiModel(id, k).then(function (model) {
+    if (id === 'claude') return fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, aiHead('claude', k)),
+      body: JSON.stringify({ model: model, max_tokens: 900, system: system, messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: jpeg64 } }, { type: 'text', text: text }] }] }) })
+      .then(aiJson).then(function (j) { return (j.content || []).filter(function (c) { return c.type === 'text'; }).map(function (c) { return c.text; }).join(''); });
+    if (id === 'gemini') return fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(k), { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'image/jpeg', data: jpeg64 } }, { text: text }] }], generationConfig: { maxOutputTokens: 1200 } }) })
+      .then(aiJson).then(function (j) { var c = (j.candidates || [])[0]; return c && c.content ? (c.content.parts || []).map(function (p) { return p.text || ''; }).join('') : ''; });
+    return fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, aiHead('openai', k)),
+      body: JSON.stringify({ model: model, messages: [{ role: 'system', content: system }, { role: 'user', content: [{ type: 'text', text: text }, { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + jpeg64 } }] }] }) })
+      .then(aiJson).then(function (j) { var c = (j.choices || [])[0]; return c && c.message ? c.message.content || '' : ''; });
+  });
+}
+function blobToB64(b) { return blobToData(b).then(function (d) { return String(d).split(',')[1] || ''; }); }
+/* where: {site (a World Heritage site, with its guide's material), place, cc, tripId} */
+function lookSheet(where) {
+  var sh = $('#sheet'), set = guideSet(), name = guideName(set), id = aiChosen();
+  if (!sh) return;
+  hush();
+  if (!id) { sh.innerHTML = '<div class="sheet-in"><h3>📷 What am I looking at?</h3><p>Link Claude, Gemini or ChatGPT in <a href="#/more">More › Connections</a>, and ' + h(name) + ' can tell you what you are looking at from a photo.</p><button class="link" id="lkClose">Close</button></div>'; sh.hidden = false; $('#lkClose').onclick = function () { sh.hidden = true; }; return; }
+  if (!navigator.onLine) { toast('What am I looking at needs a signal'); return; }
+  new Promise(function (ok) {      // the camera itself, where the phone offers it; else the photo library
+    var i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.setAttribute('capture', 'environment');
+    i.onchange = function () { ok(Array.prototype.slice.call(i.files || [])); }; i.click();
+  }).then(function (files) {
+    var f = files && files[0]; if (!f) return;
+    sh.innerHTML = '<div class="sheet-in look-sheet"><h3>📷 What am I looking at?</h3><img class="lk-pic" id="lkPic" alt=""><div class="gd-who lk-who"><span class="gd-face">' + (set.persona === 'jasper' ? '🎩' : '🌙') + '</span><span><b>' + h(name) + '</b><br><small id="lkState">Having a look…</small></span>'
+      + '<button class="btn small" id="lkPlay" hidden>▶ Listen</button></div><div class="prose" id="lkSay"></div>'
+      + '<div class="col-add" id="lkMore" hidden><input id="lkQ" placeholder="Ask more about it" autocomplete="off"><button class="btn small" id="lkGo">Ask</button></div>'
+      + '<p class="row-btns" id="lkKeep" hidden></p><p class="small">Looked at by ' + h(AI[id].name) + ' with your own key. AI can be wrong: check signs and notices.</p><button class="link" id="lkClose">Close</button></div>';
+    sh.hidden = false;
+    $('#lkClose').onclick = function () { hush(); sh.hidden = true; sh.innerHTML = ''; };
+    return shrink(f, 1280).then(function (small) {
+      $('#lkPic').src = URL.createObjectURL(small);
+      var me = hereGet(), here = me && Date.now() - me.at < 30 * 60e3 ? ' The traveller\'s phone puts them at ' + me.lat.toFixed(5) + ', ' + me.lon.toFixed(5) + (me.place ? ' (' + me.place + ')' : '') + '.' : '';
+      var gd = where.guide, near = '';
+      if (me && gd && gd.free) {
+        var all = [{ title: where.site.n, lat: gd.free.lat, lon: gd.free.lon }].concat(gd.free.stops).filter(function (x) { return x.lat != null; }).sort(function (a, b) { return km(me, a) - km(me, b); });
+        if (all[0]) near = ' The nearest place on the tour is ' + all[0].title + ', about ' + Math.round(km(me, all[0]) * 1000) + ' metres away.';
+      }
+      var system = (where.site ? guideSystem(where.site, gd && gd.free, set.persona) : 'You are ' + name + ', a personal tour guide in the Wayshelf travel app, ' + PERSONAS[set.persona].style + ' The traveller is in ' + (where.place || landName(where.cc || '')) + ' today.')
+        + here + near + ' The traveller has just taken a photo and asks what they are looking at. Identify it as precisely as you honestly can (building, part of a building, artwork, plant, food, sign...), say how sure you are, then tell them its story in your own voice, briefly: 80 to 140 words, written for the ear. If a sign or label is in another language, translate it. If you cannot tell, say what it might be and what would help (a sign, another angle).';
+      var chat = [];
+      return blobToB64(small).then(function (b64) {
+        return lookAsk(id, system, 'What am I looking at?', b64).then(function (answer) {
+          chat.push({ role: 'user', content: 'What am I looking at? (a photo the traveller took: ' + (where.site ? 'at ' + where.site.n : 'in ' + (where.place || '')) + ')' }, { role: 'assistant', content: answer });
+          var st = $('#lkState'); if (st) st.textContent = 'Here is what I see';
+          $('#lkSay').innerHTML = paras(answer);
+          var speak = function () {
+            var rid = recorder();
+            if (rid && navigator.onLine) { $('#lkPlay').textContent = '…'; speakToBlob(rid, answer, set.persona).then(function (b) { $('#lkPlay').textContent = '▶ Listen'; playBlob(b); }, function () { $('#lkPlay').textContent = '▶ Listen'; say(answer); }); }
+            else say(answer);
+          };
+          $('#lkPlay').hidden = false; $('#lkPlay').onclick = function () { if (SPEAK.on) { hush(); this.textContent = '▶ Listen'; } else speak(); };
+          speak();
+          $('#lkMore').hidden = false;
+          var go = function () {
+            var q = ($('#lkQ').value || '').trim(); if (!q) return; $('#lkQ').value = '';
+            $('#lkSay').insertAdjacentHTML('beforeend', '<p class="gd-q">' + h(q) + '</p><p class="gd-a" id="lkWait">…</p>');
+            chat.push({ role: 'user', content: q });
+            aiAsk(id, system + ' Answer follow-up questions briefly (under 100 words).', chat, false).then(function (r) { chat.push({ role: 'assistant', content: r.text }); var w = $('#lkWait'); if (w) { w.removeAttribute('id'); w.innerHTML = paras(r.text); } say(r.text); },
+              function (e) { chat.pop(); var w = $('#lkWait'); if (w) { w.removeAttribute('id'); w.textContent = e.message; } });
+          };
+          $('#lkGo').onclick = go; $('#lkQ').onkeydown = function (e) { if (e.key === 'Enter') go(); };
+          // keep the picture: with the trip's photos, and the site's in the passport
+          if (where.tripId) {
+            $('#lkKeep').hidden = false;
+            $('#lkKeep').innerHTML = '<button class="btn ghost small" id="lkSave">📥 Keep this photo</button>';
+            $('#lkSave').onclick = function () {
+              var b = this; b.disabled = true;
+              var pid = uid('p');
+              DB.put('photos', { id: pid, blob: small }).then(function () {
+                return Promise.resolve().then(function () {
+                  return DB.get('trips', where.tripId).then(function (t) { if (!t) return; t.myPhotos = (t.myPhotos || []).concat([pid]); return DB.put('trips', t); }).then(function () {
+                    if (!where.site) return; return myPassport().then(function (pp) { if (!pp) return; pp.pics = pp.pics || {}; pp.pics[where.site.id] = (pp.pics[where.site.id] || []).concat([pid]); return savePassport(pp); });
+                  });
+                });
+              }).then(function () { b.textContent = '✓ Kept with your trip' + (where.site ? ' and the site' : ''); }, function () { b.disabled = false; toast('It could not be kept'); });
+            };
+          }
+        });
+      });
+    }).catch(function (e) { var st = $('#lkState'); if (st) st.textContent = (e && e.message) || 'It could not be looked at just now.'; });
+  });
+}
+
+/* the camera from a trip under way: at a World Heritage site of the trip when the traveller is there, else the day's place */
+function lookFromTrip(t) {
+  var days = (t.days || []).filter(function (d) { return validDate(d.date) && d.date <= today(); }), d = days.pop(), g = d && dayGeo(t, d), me = hereGet();
+  var where = { tripId: t.id, place: d ? placeOf(t, d) : t.destination, cc: ccOf(g) };
+  return tripSites(t).then(function (ss) {
+    var p = me && Date.now() - me.at < 30 * 60e3 ? me : g;
+    return Promise.all(ss.map(function (s) { return getGuide(s.id); })).then(function (gs) {
+      var best = null, bd = 3;
+      ss.forEach(function (s, i) { var f = gs[i] && gs[i].free; [s].concat(f ? [f].concat(f.stops) : []).forEach(function (q) { if (p && q && q.lat != null && km(p, q) < bd) { bd = km(p, q); best = i; } }); });
+      if (best !== null) { where.site = ss[best]; where.guide = gs[best]; }
+      lookSheet(where);
+    });
+  }).catch(function () { lookSheet(where); });
+}
+document.addEventListener('click', function (ev) {
+  var b = ev.target.closest && ev.target.closest('[data-look]'); if (!b) return;
+  DB.get('trips', b.getAttribute('data-look')).then(function (t) { if (t) lookFromTrip(t); });
+});
 
 /* ---------- connections: optional services a traveller links with their own key (More, Connections) ----------
    Wayshelf is free and needs no account, so a service that wants one is the traveller's own: they sign up, paste their

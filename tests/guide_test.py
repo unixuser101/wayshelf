@@ -129,13 +129,13 @@ with sync_playwright() as p:
     assert pg.evaluate('guideName()') == 'Rae'
     pg.locator('.gd-set').screenshot(path=str(SITE / 'gset.png'))
     assert 'tour on this phone' in pg.inner_text('#gdCount').lower() or 'one tour on this phone' in pg.inner_text('#gdCount').lower()
-    n = len(seen['claude']); pg.wait_for_load_state('networkidle'); time.sleep(1)
+    pg.wait_for_load_state('networkidle'); pg.wait_for_timeout(500)
     pg.click('.gd-set [data-act="guides-now"]')
-    for _ in range(60):
-        if len(seen['claude']) > n: break
-        time.sleep(0.25)
-    time.sleep(0.5)
-    assert len(seen['claude']) == n + 1 and 'Rae' in seen['claude'][-1]['system'] and 'Englishwoman' in seen['claude'][-1]['system'], (n, len(seen['claude']), pg.evaluate("() => DB.get('guides','whs-790').then(g => [g.ai && g.ai.persona, g.aiError])"))
+    for _ in range(60):              # her tour, written again in her voice (by the button, or the download already under way)
+        if pg.evaluate("() => DB.get('guides','whs-790').then(g => g.ai && g.ai.persona)") == 'celeste': break
+        pg.wait_for_timeout(250)
+    last = [x for x in seen['claude'] if x['max_tokens'] > 2000][-1]
+    assert 'Rae' in last['system'] and 'Englishwoman' in last['system'], last['system'][:200]
 
     # 6. arriving at the site offers the guide
     pg.goto(BASE + '#/'); pg.wait_for_selector('.nextup, .today')

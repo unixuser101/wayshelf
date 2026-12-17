@@ -36,6 +36,12 @@ pictures. Only the site and its position are sent. With a key for Claude, Gemini
 sends that service the site's name and the Wikipedia text, and any question you ask, with your key, straight from the
 phone; nothing goes through the website. The tours are kept on the phone.
 
+Recorded voices: with Gemini (or ChatGPT) chosen to read the tours, the phone sends each part of a tour's text to that
+service to be spoken, and keeps the sound on the phone. **Talk to your guide** (Gemini) sends what the microphone hears to
+Google while the conversation is open, with the tour's text and, if location is on, roughly where you are; it stops when
+you tap End. **What am I looking at?** sends the photo you take (made small on the phone first), with the site or place
+and roughly where you are, to the AI you chose. Photos are kept only if you tap Keep this photo, and only on the phone.
+
 **Local news** asks only when you tap it. The phone sends the place's position to Open-Meteo for the weather to watch, and the
 country's name to GOV.UK. For the news, it sends the names of the place and its country to the website's `news.php`, which asks
 Google News and keeps the headlines for half an hour, so the website sees those names but nothing about who asked.

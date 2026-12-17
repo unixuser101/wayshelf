@@ -214,6 +214,18 @@ Choose your guide in **More** › **Your guide**: Jasper, a calm, dry-witted Eng
 
 The free tours come from Wikipedia. Link **Claude**, **Gemini** or **ChatGPT** with your own key in **More** › **Connections**, and your guide writes the tour in their own words and answers your questions on the spot (questions need a signal). Each service charges your own account a little, or uses its free allowance.
 
+#### Talk to your guide
+
+With Gemini linked, tap **🎙️ Talk to Jasper** (or Celeste) on a guide and simply talk: ask what you are looking at, why it was built, where to go next. Your guide answers out loud in an English accent, writes what you both say as captions, and stops when you interrupt. Tap **End** when you are done. It needs a signal and the phone's microphone, and a conversation lasts up to 15 minutes.
+
+#### 📷 What am I looking at?
+
+Point your camera at a building, a carving, a painting, a plant or a sign, and your guide tells you what it is and its story, read aloud. A sign in another language is translated. Tap it on a guide, or beside **📰 Local news** while you are away. **📥 Keep this photo** adds the picture to the trip (and the site's photos in your passport). It needs a signal and Claude, Gemini or ChatGPT linked.
+
+#### A natural voice, with no signal
+
+With Gemini linked, the tours are recorded in your guide's natural voice as they download, so they play like an audio guide with no signal: choose **Tours read in** in **More** › **Your guide**, and your guide's Gemini voice. A recorded tour takes about 2 MB a minute on your phone. ChatGPT can record them too, until OpenAI retires its speech models on 6 January 2027. Otherwise your phone's own British voice reads them.
+
 > AI guides can make mistakes. For opening times, tickets and safety, check the site's own notices.
 
 ### Local news
