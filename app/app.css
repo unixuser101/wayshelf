@@ -14,7 +14,7 @@ h1,h2,h3,h4{font-family:var(--head);color:var(--ink);font-weight:700;line-height
 a{color:var(--accent)}img{max-width:100%;display:block}button{font:inherit}
 .small{font-size:13px;color:var(--muted)}.center{text-align:center}
 .ic{width:1.1em;height:1.1em;flex:0 0 auto;vertical-align:-3px;margin-right:6px}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;background:var(--accent);border:1px solid var(--accent);color:#fff;text-decoration:none;border-radius:30px;padding:12px 18px;font:600 15px/1.2 var(--body);cursor:pointer;margin:4px 6px 4px 0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;background:var(--accent);border:1px solid var(--accent);color:#fff;text-decoration:none;border-radius:30px;padding:12px 18px;font:600 15px/1.2 var(--body);cursor:pointer;margin:4px 6px 4px 0;max-width:100%;text-align:center}
 .btn.ghost{background:#fff;color:var(--accent)}
 .link{background:none;border:0;color:var(--accent);padding:10px 0;cursor:pointer;font-size:15px;display:block}
 .link.danger{color:#b42318}
