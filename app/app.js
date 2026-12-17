@@ -1035,7 +1035,7 @@ function aiTour(s, free, id) {
 }
 
 /* ---- getting guides ready: the free tour, its pictures, and the AI's when the traveller has a key ---- */
-var GUIDE_BUSY = false;
+var GUIDE_BUSY = false, GUIDE_RUN = Promise.resolve(0);
 function getGuide(id) { return DB.get('guides', id).catch(function () { return null; }); }
 function makeGuide(s, withAI) {
   return getGuide(s.id).then(function (g) {
@@ -1059,10 +1059,12 @@ function onWifi() { var c = navigator.connection; return navigator.onLine && !(c
    site's guide, made once, with the AI's when linked. now: whatever the connection; again: made afresh; step(done, of) */
 function syncGuides(now, opts) {
   opts = opts || {};
-  if (GUIDE_BUSY || !navigator.onLine || (!now && !onWifi())) return Promise.resolve(GUIDE_BUSY ? -1 : 0);
+  // asked for now while the tours are already downloading in the background: this one follows when that one is done
+  if (GUIDE_BUSY) return now ? GUIDE_RUN.then(function () { return syncGuides(now, opts); }) : Promise.resolve(0);
+  if (!navigator.onLine || (!now && !onWifi())) return Promise.resolve(0);
   GUIDE_BUSY = true;
   var soon = iso(new Date(Date.now() + 7 * 864e5)), made = 0;
-  return DB.all('trips').then(function (ts) {
+  return GUIDE_RUN = DB.all('trips').then(function (ts) {
     var trips = ts.filter(function (t) {
       if (t.kind === 'event') return false;
       if (opts.trip) return t.id === opts.trip;
@@ -1087,7 +1089,6 @@ function downloadTours(btn, opts) {
   var was = btn ? btn.textContent : '';
   if (btn) btn.disabled = true;
   syncGuides(true, Object.assign({ step: function (d, of) { if (btn) btn.textContent = of ? 'Downloading ' + Math.min(d + 1, of) + ' of ' + of + '…' : 'Looking for sites…'; } }, opts)).then(function (n) {
-    if (n === -1) { toast('Already downloading: try again in a moment'); if (btn) { btn.disabled = false; btn.textContent = was; } return; }
     toast(n ? (n === 1 ? 'One tour is ready with no signal' : n + ' tours are ready with no signal') : 'All the tours were already here');
     route();
   });
