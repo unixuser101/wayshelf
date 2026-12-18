@@ -2970,7 +2970,8 @@ function datesFromList(text) {  // {cc: [dates]}, from the rows of a table, or e
   });
   Object.keys(by).forEach(function (cc) {
     var f = by[cc].first.sort(), m = by[cc].more.sort();
-    by[cc] = f.concat(m).filter(function (d, i, all) { return all.indexOf(d) === i; });
+    var all = f.concat(m);
+    by[cc] = all.filter(function (d, i) { return all.indexOf(d) === i && !all.some(function (x) { return x.length > d.length && x.indexOf(d + '-') === 0; }); });   // a month or year with its day elsewhere: the day
   });
   return by;
 }
