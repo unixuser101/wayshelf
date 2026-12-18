@@ -2641,9 +2641,11 @@ function passportView() {
 
       // stamps: every visit, the oldest first, then those undated, then the countries still to come
       // only where the traveller has been: a trip to come stamps nothing until its days have passed
+      var noDate = (me.visits || []).filter(function (v) { return !v.date && v.cc !== home; }).length;
       var list = pb.stamps.filter(function (s) { return s.seen && s.cc !== home; }).sort(function (a, b) { return (b.date || '0') < (a.date || '0') ? -1 : (b.date || '0') > (a.date || '0') ? 1 : 0; });     // the newest first; undated at the end
       var stamps = '<section class="pp-page"><div class="pp-headrow"><p class="pp-head">Visas · Stamps</p><a class="btn small" href="#/passport/countries">＋ Add countries</a></div>'
-        + (list.length ? '<p class="small pp-tip">' + list.filter(function (s) { return s.seen; }).length + ' stamps. Tap one to see it, add another visit or take it out.</p><div class="pp-stamps">' + list.map(stampHTML).join('') + '</div>'
+        + (list.length ? '<p class="small pp-tip">' + list.filter(function (s) { return s.seen; }).length + ' stamps. Tap one to see it, add another visit or take it out.'
+          + (noDate ? ' <button class="link" id="ppDates">' + noDate + ' without a date: 📋 dates from a list</button>' : '') + '</p><div class="pp-stamps">' + list.map(stampHTML).join('') + '</div>'
           : '<p class="small">Your stamps appear here as you travel: every country on your trips and memories. Add the countries you have been to before with <b>＋ Add countries</b>.</p>') + '</section>';
 
       // a badge; with tap (its data-… attribute), a tap opens the places it counts, to tick or untick
@@ -2767,6 +2769,7 @@ function passportView() {
         $$('.stamp[data-key]').forEach(function (b) {
           b.onclick = function () { var st = pb.stamps.filter(function (s) { return s.key === b.dataset.key; })[0]; if (st) stampSheet(st, me, draw); };
         });
+        if ($('#ppDates')) $('#ppDates').onclick = function () { datesSheet(me, pb.stamps, home, draw); };
         $$('[data-tp]').forEach(function (b) {          // today's photos
           b.onclick = function () { var k = b.dataset.tp, s0 = k.indexOf('cc-') === 0 ? null : site(k);
             picsSheet(me, k, s0 ? h(s0.n) : flagOf(k.slice(3)) + ' ' + h(landName(k.slice(3))), draw); };
@@ -2860,6 +2863,7 @@ function passportCountriesView() {
       show(brandbar() + '<main class="passport"><p class="small"><a href="#/passport">‹ Your passport</a></p><h1 class="page-title">Countries and territories</h1>'
         + '<p class="page-lead">Tick every country you have been to. Each tick is a stamp in your passport; <b>＋ visit</b> adds one with its date. Countries from your trips are ticked already.</p>'
         + '<div class="pp-count"><b>' + nC + '</b> countries · <b>' + nT + '</b> ' + (nT === 1 ? 'territory' : 'territories') + '</div>'
+        + '<p><button class="btn ghost small" id="ppDates">📋 Dates from a list</button></p>'
         + '<input id="ppFind" class="pp-find" type="search" placeholder="Find a country or territory" autocomplete="off">'
         + groups.map(function (g) {
           var have = g.cc.filter(function (cc) { return cc in pb.seen; }).length;
@@ -2867,6 +2871,7 @@ function passportCountriesView() {
             + g.cc.slice().sort(function (a, b) { return landName(a).localeCompare(landName(b)); }).map(row).join('') + '</ul></section>';
         }).join('') + '</main>', function () {
         tabbar('trips');
+        $('#ppDates').onclick = function () { datesSheet(me, pb.stamps, pb.home, draw); };
         var find = $('#ppFind');
         find.oninput = function () {
           var q = plain(find.value.trim());
@@ -2890,6 +2895,141 @@ function passportCountriesView() {
     };
     draw();
   });
+}
+/* dates from a list: the traveller's own notes of where they went and when (a table, a CSV, lines of text; from their
+   notes or their social media), to date the stamps they added without one. Only a stamp with no date is given one,
+   and only after the traveller sees what each would get; stamps with a date, and the trips', stay as they are. A
+   table's rows are read one country to a row (its first cell), so a country named in passing elsewhere in a row, or
+   in notes below the table, dates nothing. A date still to come is left out. */
+var DATE_MON = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
+var LAND_AKA = { 'turkey': 'TR', 'czech republic': 'CZ', 'swaziland': 'SZ', 'macedonia': 'MK', 'burma': 'MM', 'myanmar': 'MM', 'hong kong': 'HK', 'macau': 'MO', 'macao': 'MO',
+  'usa': 'US', 'u.s.a.': 'US', 'united states of america': 'US', 'america': 'US', 'uk': 'GB', 'u.k.': 'GB', 'great britain': 'GB', 'britain': 'GB', 'england': 'GB', 'scotland': 'GB', 'wales': 'GB',
+  'northern ireland': 'GB', 'holland': 'NL', 'the netherlands': 'NL', 'korea': 'KR', 'republic of korea': 'KR', 'north korea': 'KP', 'ivory coast': 'CI', 'east timor': 'TL', 'vatican': 'VA', 'holy see': 'VA',
+  'palestine': 'PS', 'the gambia': 'GM', 'the bahamas': 'BS', 'uae': 'AE', 'cape verde': 'CV', 'cabo verde': 'CV', 'dr congo': 'CD', 'democratic republic of the congo': 'CD',
+  'republic of the congo': 'CG', 'congo': 'CG', 'taiwan': 'TW', 'st lucia': 'LC', 'saint lucia': 'LC', 'st kitts and nevis': 'KN', 'saint kitts and nevis': 'KN', 'st vincent': 'VC',
+  'saint vincent and the grenadines': 'VC', 'bosnia': 'BA', 'bosnia and herzegovina': 'BA', 'trinidad': 'TT', 'tobago': 'TT', 'antigua': 'AG', 'falklands': 'FK', 'tahiti': 'PF', 'bali': 'ID',
+  'czechia': 'CZ', 'russian federation': 'RU', 'viet nam': 'VN', 'lao': 'LA', 'brunei darussalam': 'BN', 'micronesia': 'FM', 'sao tome': 'ST', 'curacao': 'CW', 'st maarten': 'SX', 'sint maarten': 'SX',
+  'st martin': 'MF', 'saint martin': 'MF', 'st barts': 'BL', 'st barths': 'BL', 'us virgin islands': 'VI', 'british virgin islands': 'VG', 'canary islands': 'ES', 'madeira': 'PT', 'azores': 'PT',
+  'greenland': 'GL', 'puerto rico': 'PR', 'easter island': 'CL', 'galapagos': 'EC', 'zanzibar': 'TZ', 'kosovo': 'XK', 'turkiye': 'TR' };
+var LAND_NAMES = null;
+function landNames() {          // every country's and territory's name (and the usual other names), the longest first
+  if (LAND_NAMES) return LAND_NAMES;
+  var all = {}, add = function (n, cc) { n = plain(n).replace(/\s+/g, ' ').trim(); if (n && !(n in all)) all[n] = cc; };
+  REGIONS.forEach(function (r) { r.cc.forEach(function (cc) { add(landName(cc), cc); }); });
+  Object.keys(TERRITORIES).forEach(function (k) { TERRITORIES[k].split(' ').filter(Boolean).forEach(function (cc) { add(landName(cc), cc); }); });
+  Object.keys(LAND_AKA).forEach(function (n) { add(n, LAND_AKA[n]); });
+  Object.keys(all).forEach(function (n) {            // "Hong Kong SAR China", "Myanmar (Burma)", "Congo - Kinshasa": their first part too
+    var short = n.replace(/\s*\(.*\)$/, '').replace(/\s+sar china$/, '').trim(); if (short !== n) add(short, all[n]);
+  });
+  LAND_NAMES = Object.keys(all).sort(function (a, b) { return b.length - a.length; }).map(function (n) { return { n: n, cc: all[n] }; });
+  return LAND_NAMES;
+}
+function landIn(text) {         // the country named first in some text, and where its name ends: {cc, end} or null
+  var t = plain(text), best = null;
+  landNames().forEach(function (x) {
+    var i = -1;
+    while ((i = t.indexOf(x.n, i + 1)) >= 0) {
+      if (/[a-z]/.test(t.charAt(i - 1) || ' ') || /[a-z]/.test(t.charAt(i + x.n.length) || ' ')) continue;
+      if (!best || i < best.at || (i === best.at && x.n.length > best.len)) best = { cc: x.cc, at: i, len: x.n.length, end: i + x.n.length };
+      break;
+    }
+  });
+  return best;
+}
+function datesIn(text) {        // every date in some text, as Wayshelf keeps them (2019-03-12, 2019-03 or 2019), in the order written
+  var mon = function (s) { return ('0' + (['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(s.slice(0, 3).toLowerCase()) + 1)).slice(-2); };
+  var two = function (n) { return ('0' + n).slice(-2); };
+  var re = new RegExp('\\b(\\d{1,2})(?:\\s*[–—-]\\s*\\d{1,2})?(?:st|nd|rd|th)?\\s+(' + DATE_MON + ')\\b\\.?(?:\\s*[–—-]\\s*(?:\\d{1,2}\\s+)?(?:' + DATE_MON + ')\\b\\.?)?,?\\s+(\\d{4})\\b'
+    + '|\\b(' + DATE_MON + ')\\b\\.?(?:\\s*[–—-]\\s*(?:' + DATE_MON + ')\\b\\.?)?,?\\s+(\\d{4})\\b'
+    + '|\\b(\\d{4})-(\\d{2})(?:-(\\d{2}))?\\b'
+    + '|\\b(\\d{1,2})[\\/.](\\d{1,2})[\\/.](\\d{4})\\b', 'gi');
+  var out = [], m;
+  while ((m = re.exec(text))) {
+    if (m[3]) out.push(m[3] + '-' + mon(m[2]) + '-' + two(m[1]));
+    else if (m[5]) out.push(m[5] + '-' + mon(m[4]));
+    else if (m[6]) out.push(m[6] + '-' + m[7] + (m[8] ? '-' + m[8] : ''));
+    else if (m[11]) out.push(m[11] + '-' + two(m[10]) + '-' + two(m[9]));
+  }
+  if (!out.length) { var y = /\b((?:19|20)\d{2})\b/.exec(text); if (y) out.push(y[1]); }      // a year alone, where nothing more is written
+  return out.filter(function (d) { var p = d.split('-'); return +p[0] > 1900 && (!p[1] || (+p[1] >= 1 && +p[1] <= 12)) && (!p[2] || (+p[2] >= 1 && +p[2] <= 31)); });
+}
+function datesFromList(text) {  // {cc: [dates]}, from the rows of a table, or else line by line: each row's first date first
+  var lines = String(text || '').split(/\r?\n/), rows = lines.filter(function (l) { return /^\s*\|/.test(l); });
+  var today = new Date(), now = today.getFullYear() + '-' + two2(today.getMonth() + 1) + '-' + two2(today.getDate()), by = {};
+  function two2(n) { return ('0' + n).slice(-2); }
+  (rows.length ? rows : lines).forEach(function (l) {
+    var head, rest;
+    if (rows.length) { var c = l.replace(/^\s*\|/, '').split('|'); head = c[0]; rest = c.slice(1).join(' | '); }
+    else { var f = landIn(l); if (!f) return; head = plain(l).slice(0, f.end); rest = l.slice(f.end); }
+    var land = landIn(head); if (!land) return;
+    var ds = datesIn(rest).filter(function (d) { return d <= now.slice(0, d.length); });      // not one still to come
+    if (!ds.length) return;
+    var a = by[land.cc] = by[land.cc] || { first: [], more: [] };
+    a.first.push(ds[0]); a.more = a.more.concat(ds.slice(1));       // the row's first date is its own; the others, other visits or notes
+  });
+  Object.keys(by).forEach(function (cc) {
+    var f = by[cc].first.sort(), m = by[cc].more.sort();
+    by[cc] = f.concat(m).filter(function (d, i, all) { return all.indexOf(d) === i; });
+  });
+  return by;
+}
+/* for each stamp the traveller added with no date, the date the list gives it: the one its row gives that country, or
+   for a second stamp with no date the next, never in a month that already has a stamp there; home has no stamp */
+function datesToFill(me, stamps, by, home) {
+  var taken = {}, out = [];
+  stamps.forEach(function (s) { if (s.date) (taken[s.cc] = taken[s.cc] || []).push(s.date.slice(0, 7)); });
+  (me.visits || []).forEach(function (v) {
+    if (v.date || !by[v.cc] || v.cc === home) return;
+    var d = by[v.cc].filter(function (x) { return (taken[v.cc] || []).indexOf(x.slice(0, 7)) < 0; })[0];
+    if (!d) return;
+    (taken[v.cc] = taken[v.cc] || []).push(d.slice(0, 7));
+    out.push({ id: v.id, cc: v.cc, date: d });
+  });
+  return out;
+}
+function datesSheet(me, stamps, home, done) {
+  var s = $('#sheet');
+  var undated = (me.visits || []).filter(function (v) { return !v.date && v.cc !== home; });
+  var ask = function () {
+    s.innerHTML = '<div class="sheet-in pp-sheet"><h3>📋 Dates from a list</h3>'
+      + '<p class="small">Have a list of where you have been and when, in your notes, a spreadsheet or from your social media? Paste it here or choose the file, and Wayshelf dates the stamps you added without one. You see each date before anything changes, and stamps that have a date stay as they are.</p>'
+      + '<p class="small"><b>' + undated.length + '</b> of your stamps ' + (undated.length === 1 ? 'has' : 'have') + ' no date.</p>'
+      + '<label class="fld"><span>Your list</span><textarea id="pdText" rows="7" placeholder="e.g.&#10;Italy, 13 Oct 2018&#10;Peru 23 May 2018&#10;Japan 2025-05-08"></textarea></label>'
+      + '<p><label class="btn ghost small">📄 Choose a file<input type="file" id="pdFile" accept=".md,.txt,.csv,.tsv,text/*" hidden></label></p>'
+      + '<button class="btn" id="pdFind">Find the dates</button> <button class="link" data-act="sheet-close">Close</button><p class="small" id="pdMsg"></p></div>';
+    s.hidden = false;
+    $('#pdFile').onchange = function () {
+      var f = this.files && this.files[0]; if (!f) return;
+      f.text().then(function (t) { $('#pdText').value = t; $('#pdFind').click(); });
+    };
+    $('#pdFind').onclick = function () {
+      var by = datesFromList($('#pdText').value), fill = datesToFill(me, stamps, by, home);
+      if (!Object.keys(by).length) { $('#pdMsg').textContent = 'No countries with dates found in that. Put each country with its date, one to a line.'; return; }
+      if (!fill.length) { $('#pdMsg').textContent = 'The list has ' + Object.keys(by).length + ' countries with dates, but none for a stamp without one. Nothing to change.'; return; }
+      offer(fill, by);
+    };
+  };
+  var offer = function (fill, by) {
+    var left = undated.filter(function (v) { return !fill.some(function (x) { return x.id === v.id; }); }).map(function (v) { return landName(v.cc); });
+    left = left.filter(function (n, i) { return left.indexOf(n) === i; }).sort();
+    s.innerHTML = '<div class="sheet-in pp-sheet"><h3>📋 Dates from a list</h3>'
+      + '<p class="small">Dates for <b>' + fill.length + '</b> of your ' + undated.length + ' stamps without one. Untick any to leave as it is.</p>'
+      + '<ul class="pp-ticks pd-list">' + fill.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; }).map(function (x) {
+        return '<li><label><input type="checkbox" data-id="' + h(x.id) + '" checked> ' + flagOf(x.cc) + ' ' + h(landName(x.cc)) + ' <small>' + h(stampDate(x.date)) + '</small></label></li>';
+      }).join('') + '</ul>'
+      + (left.length ? '<p class="small">Not in the list, so still without a date: ' + h(left.join(', ')) + '.</p>' : '')
+      + '<button class="btn" id="pdSave">Fill in these dates</button> <button class="link" id="pdBack">Back</button></div>';
+    s.hidden = false;
+    $('#pdBack').onclick = ask;
+    $('#pdSave').onclick = function () {
+      var on = {}; $$('[data-id]', s).forEach(function (b) { if (b.checked) on[b.dataset.id] = 1; });
+      var n = 0;
+      fill.forEach(function (x) { if (!on[x.id]) return; var v = (me.visits || []).filter(function (y) { return y.id === x.id && !y.date; })[0]; if (v) { v.date = x.date; n++; } });
+      if (!n) { s.hidden = true; return; }
+      savePassport(me).then(function () { s.hidden = true; if (done) done(); toast(n + ' stamp' + (n === 1 ? '' : 's') + ' dated'); });
+    };
+  };
+  ask();
 }
 /* the sights to tick off: the Seven Wonders, then every country's World Heritage sites (a site across borders under
    each of its countries, counted once), with a search across sites and countries */
