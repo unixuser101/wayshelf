@@ -47,15 +47,15 @@ Give it a title, where it is and its dates, and it takes its place on the shelf.
 
 ### 4. Set up your passport
 
-Tap **Set up your traveller's passport** on your shelf: your name, your home country and a photo. Your trips stamp it with every country you visit, and you earn badges as you explore. From then on, Wayshelf opens on your passport, and your picture in the top corner of every page brings you back to it. See [Your traveller's passport](#passport).
+Tap **Set up your traveller's passport** on **Home**: your name, your home country and a photo. Your trips stamp it with every country you visit, and you earn badges as you explore. From then on, Wayshelf opens on your passport, and your picture in the top corner of every page brings you back to it. See [Your traveller's passport](#passport).
 
 ### Finding your way around
 
 The tabs along the bottom take you to:
 
-- **My Shelf**: every book: your travel on four shelves (*Away now*, *Coming up*, *Being planned* and *Memories*), and life's moments on theirs. A trip moves along by itself as its dates come and go.
-- **Trips**: the map of your journeys, and the trips to come and the ones you remember.
-- **Occasions**: births, weddings, birthdays and the other moments of life, and the ones coming round.
+- **Home**: what is happening now. While you are away, everything for the trip is here: today, what is next, the weather and news, its book and its map, and your travel documents. Dates coming round show here too.
+- **Trips**: holidays coming up and being planned, your memories on their shelf, your passport and the map of your journeys. A trip moves along by itself as its dates come and go: to Home on its first day, and to your memories when it ends.
+- **Occasions**: births, weddings, birthdays and the other moments of life, each on its own shelf.
 - **Shared**: books made together, links you have sent, and **Invite family and friends**.
 - **More**: invites, your passport, your travel documents, sharing books, backup and restore.
 
@@ -63,7 +63,7 @@ Tap any book to open it. Inside, **Map** shows its route, **Edit** changes it an
 
 ### Bring your family
 
-Tap **Invite family and friends** (in **More**, on the **Shared** tab or at the foot of your shelf) to send Wayshelf by WhatsApp, email or a link, or to show a QR code for them to scan. Each person gets their own shelf and passport on their own phone, and you can share books with them.
+Tap **Invite family and friends** (in **More**, on the **Shared** tab or at the foot of **Home**) to send Wayshelf by WhatsApp, email or a link, or to show a QR code for them to scan. Each person gets their own shelf and passport on their own phone, and you can share books with them.
 
 ### Updates
 
@@ -77,9 +77,9 @@ Every country you visit, stamped. Every region explored, a badge. And the count 
 
 ### Your own passport
 
-Each person has their own passport, on their own phone. The first time you open Wayshelf, tap **Set up your traveller's passport** on your shelf, then check your name, choose your home country, and tap the photo box to add a picture.
+Each person has their own passport, on their own phone. The first time you open Wayshelf, tap **Set up your traveller's passport** on **Home**, then check your name, choose your home country, and tap the photo box to add a picture.
 
-After that, Wayshelf opens on your passport. Your picture sits in the top corner of every page: tap it to come back here. **My Shelf** at the bottom takes you to your books.
+After that, Wayshelf opens on your passport. Your picture sits in the top corner of every page: tap it to come back here. Your passport is on **Trips** too, and **Home**, **Trips** and **Occasions** at the bottom take you to what is happening now and to your books.
 
 The cover carries your name, your title (see [World 100](#world100)) and every badge you have earned, pinned on in gold, silver or bronze.
 
@@ -187,7 +187,7 @@ Each shows on the day as its own line, easy to find at a check-in desk. A **link
 
 ### While you are away
 
-From the first day of the trip, the book moves to *Away now*. At the top of the shelf you will see:
+From the first day of the trip, it moves from **Trips** to **Home**, so everything for it is behind one tab. At the top of **Home** you will see:
 
 - **You are away now**, with **Today ›** to open the trip at today's day;
 - **Where you are**: the local time, how far ahead or behind your phone it is, and the weather now;
@@ -298,13 +298,13 @@ Not sure of the date? Write roughly when, such as *Spring 1975*.
 
 ### A shelf for each part of life
 
-Life's moments sit on five shelves, on **Occasions** and on **My Shelf**: **Births & growing up**, **Weddings & relationships**, **Celebrations & occasions**, **Family stories & heritage**, and **Forever Remembered**, which comes last and is shown more quietly. Trips have their own shelves on **Trips**.
+Life's moments sit on five shelves, on **Occasions**: **Births & growing up**, **Weddings & relationships**, **Celebrations & occasions**, **Family stories & heritage**, and **Forever Remembered**, which comes last and is shown more quietly. Trips have their own shelves on **Trips**.
 
 **A living legacy** is your own life story, written while you are here: memories, lessons, family history and messages for those who come after you. It sits with family stories, apart from Forever Remembered.
 
 ### Coming round each year
 
-Birthdays, births, weddings and anniversaries can come round on your shelf each year. In the month before, a **Coming round** card shows, for example, *Emma and James: 25th wedding anniversary, in 12 days*, or *Lily's 3rd birthday, tomorrow*.
+Birthdays, births, weddings and anniversaries can come round each year. In the month before, a **Coming round** card on **Home** shows, for example, *Emma and James: 25th wedding anniversary, in 12 days*, or *Lily's 3rd birthday, tomorrow*.
 
 Switch it on or off with **Show it coming round each year** in the book's **Edit**. For someone remembered, **Remember the day each year** shows the anniversary of the day they died.
 
@@ -405,7 +405,7 @@ Your passports, visas and insurance in one place, ready for every trip and reada
 
 ### Add a document
 
-1. On the shelf, tap **My travel documents** (or **More** › **My travel documents**).
+1. On **Home**, tap **My documents** (or **More** › **My travel documents**).
 2. Under *Add a document*, choose what it is: a passport, a visa or ESTA, travel insurance, a ticket or booking, or something else.
 3. Say whose it is and, if it has one, the date it **expires**.
 4. Tap **Choose a photo or PDF** and pick it from your phone, or take a photo.
@@ -454,7 +454,7 @@ Under the header, Wayshelf can show where you are: the place, its **local time**
 
 ### A trip under way
 
-While a trip is under way, the shelf and the trip's book show two cards:
+While a trip is under way, **Home** and the trip's book show two cards:
 
 - **Where you are**: today's place, its local time, how many hours ahead or behind your phone it is, and the weather now.
 - **Next stop**: the next place on your trip, its local time, and the forecast for the day you arrive (from about two weeks ahead).

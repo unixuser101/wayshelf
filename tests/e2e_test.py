@@ -127,7 +127,7 @@ with sync_playwright() as pw:
     pg.click('[data-act="diary-add"]'); pg.wait_for_selector('[data-f="diary.0.text"]'); pg.fill('[data-f="diary.0.text"]', 'Cannot wait!'); time.sleep(0.8)
     db("DB.get('trips','tw-st-2027-0001').then(t => { t.myPhotos = ['mine1']; return DB.put('trips', t); })")
     publish_itinerary('Hotel Presidente', 's2'); publish_shelf('s2')
-    fresh('#/'); pg.wait_for_selector('.shelf'); db('checkFeeds(true)'); time.sleep(3)
+    fresh('#/'); pg.wait_for_selector('main.home'); db('checkFeeds(true)'); time.sleep(3)
     t = db("DB.get('trips','tw-st-2027-0001')")
     assert t['days'][0]['items'][0]['title'] == 'Hotel Presidente' and [e['text'] for e in t['diary'] if e.get('mine')] == ['Cannot wait!'] and t['myPhotos'] == ['mine1']
     print("Test 3 PASS: the adviser's change arrives; the client's own diary entry and photo are kept")
@@ -154,15 +154,16 @@ with sync_playwright() as pw:
         pg.click('[data-act="share-file"]')
     f = SITE / 'porto.wayshelf'; dl.value.save_as(f)
     assert json.loads(f.read_text(encoding='utf-8'))['title'] == 'Weekend in Porto'
-    pg.click('text=Edit'); pg.wait_for_selector('[data-act="trip-del"]'); pg.click('[data-act="trip-del"]'); pg.wait_for_selector('.shelf')
+    pg.click('text=Edit'); pg.wait_for_selector('[data-act="trip-del"]'); pg.click('[data-act="trip-del"]'); pg.wait_for_selector('.page-title:text("Trips")')
     with pg.expect_file_chooser() as fc:
         pg.click('.fab'); pg.click('#sheet [data-act="import"]')
     fc.value.set_files(str(f)); pg.wait_for_selector('.titleband')
     assert pg.inner_text('.titleband h1') == 'Weekend in Porto'
     time.sleep(1)
     assert db('navigator.serviceWorker.getRegistration().then(r => !!(r && r.active))')
-    ctx.set_offline(True); fresh('#/'); pg.wait_for_selector('.shelf', timeout=15000)
-    assert pg.locator('.book:not(.empty)').count() == 3 and 'No signal' in pg.inner_text('#band')
+    ctx.set_offline(True); fresh('#/trips'); pg.wait_for_selector('.page-title', timeout=15000)
+    assert pg.locator('.tcard').count() + pg.locator('.book:not(.empty)').count() == 3 and 'No signal' in pg.inner_text('#band')
+    fresh('#/'); pg.wait_for_selector('main.home', timeout=15000)              # Home opens with no signal too
     ctx.set_offline(False)
     print("Test 5 PASS: the traveller's own trip is made, shared, deleted and opened again; the shelf opens with no signal")
 
@@ -183,6 +184,9 @@ with sync_playwright() as pw:
     fresh('#/'); pg.wait_for_selector('.soon')
     soon_text = pg.inner_text('.soon')
     assert 'Emma and James: 25th wedding anniversary' in soon_text and 'In 10 days' in soon_text and 'Remembering Arthur Bell, 5 years' in soon_text, soon_text
+    assert pg.locator('main.home .shelf').count() == 0, 'the books are on Trips and Occasions, not on Home'
+    fresh('#/occasions'); pg.wait_for_selector('.shelf')
+    assert pg.locator('.soon').count() == 0, 'the dates coming round are on Home'
     heads = [x.strip() for x in pg.locator('.shelf h2').all_inner_texts()]
     assert any('Weddings & relationships' in x for x in heads) and any('Celebrations & occasions' in x for x in heads) and 'Forever Remembered' in heads[-1], heads
     assert pg.locator('.shelf.memoriam .lb').inner_text() == f'1931–{T.year - 5}'
@@ -367,14 +371,16 @@ with sync_playwright() as pw:
     pg.goto(f'{BASE}/wayshelf/#/passport'); pg.wait_for_selector('.medal')
     assert any('Seven Wonders' in m and '1 of 7' in m for m in pg.locator('.medal').all_inner_texts())
     pg.goto(f'{BASE}/wayshelf/#/passport'); pg.wait_for_selector('.pp-stats')
-    pg.goto(f'{BASE}/wayshelf/#/'); pg.wait_for_selector('.shelf')
-    assert pg.locator('text=Set up your traveller').count() == 0, 'the shelf stops offering the passport once it is set up'
+    pg.goto(f'{BASE}/wayshelf/#/'); pg.wait_for_selector('main.home')
+    assert pg.locator('text=Set up your traveller').count() == 0, 'Home stops offering the passport once it is set up'
+    assert pg.inner_text('main.home .page-title').endswith(', Alex'), 'Home greets the traveller by name'
+    pg.goto(f'{BASE}/wayshelf/#/trips'); pg.wait_for_selector('.docs[href="#/passport"]')        # the passport's home: Trips
     # the traveller in the corner: their initials (or photo), a tap from their passport, on every page
     pg.wait_for_function("document.querySelector('#avatar') && document.querySelector('#avatar').textContent === 'A'")
-    pg.click('#avatar'); pg.wait_for_selector('.pp-cover'); pg.goto(f'{BASE}/wayshelf/#/'); pg.wait_for_selector('.shelf')
-    # opened from its icon (no page asked for) it opens on the passport; My Shelf is a tap away
+    pg.click('#avatar'); pg.wait_for_selector('.pp-cover'); pg.goto(f'{BASE}/wayshelf/#/'); pg.wait_for_selector('main.home')
+    # opened from its icon (no page asked for) it opens on the passport; Home is a tap away
     pg.goto('about:blank'); pg.goto(f'{BASE}/wayshelf/'); pg.wait_for_selector('.pp-cover')
-    pg.click('.tabbar a[href="#/"]'); pg.wait_for_selector('.shelf')
+    pg.click('.tabbar a[href="#/"]'); pg.wait_for_selector('main.home')
     me = pg.evaluate("DB.get('passport', 'me')")
     assert me['name'] == 'Alex' and me['home'] == 'ES', me
     # adding by hand: tick Peru and Gibraltar (a territory), a second visit to Guatemala with its year
