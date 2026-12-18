@@ -28,19 +28,31 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
+      - name: Is the FTP login set up?
+        id: ready
+        env:
+          SERVER: ${{ secrets.FTP_SERVER }}
+        run: |
+          if [ -n "$SERVER" ]; then echo "ok=true" >> "$GITHUB_OUTPUT"
+          else echo "::warning::Nothing uploaded: add the FTP_SERVER, FTP_USERNAME and FTP_PASSWORD secrets (see the top of this file)."; fi
+
       - uses: actions/checkout@v4
+        if: steps.ready.outputs.ok
 
       - uses: actions/setup-python@v5
+        if: steps.ready.outputs.ok
         with:
           python-version: '3.12'
 
       - name: Build
+        if: steps.ready.outputs.ok
         id: build
         run: |
           python build.py | tee build.log
           echo "version=$(grep -oE 'Built Wayshelf [0-9a-f]+' build.log | awk '{print $3}')" >> "$GITHUB_OUTPUT"
 
       - name: Upload the app
+        if: steps.ready.outputs.ok
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
           server: ${{ secrets.FTP_SERVER }}
@@ -51,6 +63,7 @@ jobs:
           server-dir: ${{ secrets.FTP_ROOT }}wayshelf/
 
       - name: Upload the update page
+        if: steps.ready.outputs.ok
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
           server: ${{ secrets.FTP_SERVER }}
@@ -61,6 +74,7 @@ jobs:
           server-dir: ${{ secrets.FTP_ROOT }}wayshelf-update/
 
       - name: Check the website has the new version
+        if: steps.ready.outputs.ok
         env:
           URL: ${{ vars.WAYSHELF_URL || 'https://proposals.agelessexplorer.co.uk/wayshelf/' }}
           VERSION: ${{ steps.build.outputs.version }}
