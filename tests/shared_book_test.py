@@ -44,7 +44,7 @@ with sync_playwright() as pw:
     for pg in (owner, gran, uncle):
         pg.on('pageerror', lambda e: errors.append(str(e)))
         pg.on('dialog', lambda d: d.accept())
-        pg.goto(BASE); pg.wait_for_selector('.shelf')
+        pg.goto(BASE); pg.wait_for_selector('main.home')
 
     def go(pg, hash_, wait='main'):
         pg.goto('about:blank'); pg.goto(BASE + hash_); pg.wait_for_selector(wait)
@@ -116,7 +116,7 @@ with sync_playwright() as pw:
     # 4. reset all invitations
     go(owner, '#/invite/bk-wed', '[data-act="reset-shared"]'); owner.click('[data-act="reset-shared"]'); owner.wait_for_selector('text=All invitations reset', timeout=30000)
     newp = owner.context.new_page(); newp.goto('about:blank')
-    other = br.new_context(**pw.devices['Pixel 7']).new_page(); other.goto(BASE); other.wait_for_selector('.shelf')
+    other = br.new_context(**pw.devices['Pixel 7']).new_page(); other.goto(BASE); other.wait_for_selector('main.home')
     go(other, gran_link.split('/wayshelf/')[1], '.adding h1'); assert 'withdrawn' in other.inner_text('main'), other.inner_text('main')
     owner.evaluate("DB.get('trips','bk-wed').then(t => { t.title = 'After the reset'; t.collab.dirty = true; return DB.put('trips', t); })")
     go(owner, '#/trip/bk-wed', '.sharedbar'); owner.click('[data-act="publish-shared"]'); owner.wait_for_selector('text=Everyone now has your changes', timeout=30000)

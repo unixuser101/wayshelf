@@ -48,7 +48,7 @@ with sync_playwright() as pw:
     for pg in (a, b):
         pg.on('pageerror', lambda e: errors.append(str(e)))
         pg.on('dialog', lambda d: d.accept())
-        pg.goto(BASE); pg.wait_for_selector('.shelf')
+        pg.goto(BASE); pg.wait_for_selector('main.home')
 
     size1 = a.evaluate(MAKE, ['bk-wedding', 'Emma and James wed', '#7a3b8f', 'event:wedding'])
     a.evaluate(MAKE, ['bk-lisbon', 'Lisbon in the spring', '#2b6f8f', 'memory'])

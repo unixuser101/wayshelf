@@ -1897,7 +1897,7 @@ var TAB_ICONS = {
   more: '<circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/>'
 };
 function tabbar(on) {
-  var tabs = [['shelf', '#/', 'My Shelf'], ['trips', '#/trips', 'Trips'], ['occasions', '#/occasions', 'Occasions'], ['shared', '#/shared', 'Shared'], ['more', '#/more', 'More']];
+  var tabs = [['shelf', '#/', 'Home'], ['trips', '#/trips', 'Trips'], ['occasions', '#/occasions', 'Occasions'], ['shared', '#/shared', 'Shared'], ['more', '#/more', 'More']];
   $('#tabbar').innerHTML = '<div class="in">' + tabs.map(function (t) {
     return '<a href="' + t[1] + '"' + (t[0] === on ? ' class="on" aria-current="page"' : '') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + TAB_ICONS[t[0]] + '</svg>' + t[2] + '</a>';
   }).join('') + '</div>';
@@ -1987,57 +1987,61 @@ function wireWeather(away) {
 }
 var FAB = '<button class="fab" data-act="add" aria-label="Add a trip or a memory">＋</button>';
 
+/* Home: what is happening now. While away, everything for the trip under way is here, behind one tab: today, what is
+   next, the weather and news, its book and its map, and the documents to hand. Holidays still to come are planned on
+   Trips, and life's moments kept on Occasions, so the books each live in one place. */
 function shelfView() {
   return Promise.all([DB.all('trips'), myPassport()]).then(function (r0) {
-    var trips = r0[0], by = { life: [] }; STAGES.forEach(function (s) { by[s[0]] = []; });
+    var trips = r0[0], me = r0[1], now = today();
     var later = false; try { later = !!localStorage.getItem('ws-pp-later'); } catch (e) {}
-    // each person's own passport: offered until it is set up (or put off)
-    var pp = r0[1] || later ? '' : '<div class="docs ppinvite"><span class="big">📘</span><span><h3>Set up your traveller\'s passport</h3><p>Your name, home and photo. Your trips stamp it with every country you visit, and you earn badges as you explore.</p>'
+    // each person's own passport: offered until it is set up (or put off); after that it is on Trips and in the corner
+    var pp = me || later ? '' : '<div class="docs ppinvite"><span class="big">📘</span><span><h3>Set up your traveller\'s passport</h3><p>Your name, home and photo. Your trips stamp it with every country you visit, and you earn badges as you explore.</p>'
       + '<p class="row-btns"><a class="btn small" href="#/passport">Set it up</a> <button class="btn ghost small" data-act="pp-later">Later</button></p></span></div>';
-    trips.forEach(function (t) { by[stage(t)].push(t); });
-    var shelves = STAGES.map(function (s) {
-      var mine = sortBooks(by[s[0]], s[0]);
-      return '<section class="shelf"><h2>' + h(s[1]) + (mine.length > 1 ? ' <span class="n">' + mine.length + '</span>' : '') + '</h2>' + bookcase(mine, s[0], EMPTY[s[0]]) + '</section>';
-    }).join('');
-    var life = lifeShelves(trips);
-    var welcome = trips.length ? '' : '<div class="welcome"><h2>Welcome to your life\'s library</h2><p>Every holiday and every celebration is a book: the trips you are planning and remember, and life\'s moments, births, weddings, birthdays, graduations and those we remember. Tap <b>＋</b> to add your first.</p><p class="small">Everything stays on this phone. Nothing is sent anywhere.</p></div>';
-    show(brandbar() + '<main>' + welcome + pp + awayBanner(by.away) + remindersCard(trips)
-      + '<a class="docs" href="#/docs"><span class="big">🛂</span><span><h3>My documents</h3><p>Passports, visas, insurance and certificates, always to hand.</p></span><span class="go">Open ›</span></a>'
-      + (trips.some(function (t) { return !isEvent(t); }) || !life ? '<p class="group">Travel</p>' + shelves
-        : '<div class="lifehint"><p><b>Travel</b>: trips you are planning, the one you are on and the ones you remember get shelves too.</p><button class="btn ghost small" data-act="add">＋ Add a trip</button></div>')
-      + (life ? '<p class="group">Life\'s moments</p>' + life : '<div class="lifehint"><p><b>Life\'s moments</b>: births, weddings, birthdays, graduations, special occasions and those we remember can have shelves too.</p><button class="btn ghost small" data-act="add">＋ Add a moment</button></div>')
-      + inviteCard() + installCard() + credits() + '</main>' + FAB, function () { tabbar('shelf'); wireWeather(by.away); });
+    var away = trips.filter(function (t) { return stage(t) === 'away'; });
+    var trip = away[0], tripLinks = trip ? '<p class="row-btns home-trip"><a class="btn small" href="#/trip/' + h(trip.id) + '">📖 Open the book</a> '
+      + '<a class="btn ghost small" href="#/maps/' + h(trip.id) + '">🗺️ Map of this trip</a> <a class="btn ghost small" href="#/passport">📘 Passport</a></p>' : '';
+    var reminders = remindersCard(trips);
+    var hour = new Date().getHours(), first = me && me.name ? String(me.name).trim().split(/\s+/)[0] : '';
+    var hello = (hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening') + (first ? ', ' + first : '');
+    var welcome = trips.length ? '' : '<div class="welcome"><h2>Welcome to your life\'s library</h2><p>Every holiday and every celebration is a book: the trips you are planning and remember go on <b>Trips</b>, and life\'s moments, births, weddings, birthdays, graduations and those we remember, on <b>Occasions</b>. Tap <b>＋</b> to add your first.</p><p class="small">Everything stays on this phone. Nothing is sent anywhere.</p></div>';
+    var quiet = !trips.length || trip ? ''
+      : '<div class="lifehint"><p><b>No trip under way.</b> When you travel, everything for the trip is here: today, what is next, the weather and news.</p><p>Holidays to come are planned on <a href="#/trips">Trips</a>, and life\'s moments kept on <a href="#/occasions">Occasions</a>.</p></div>';
+    show(brandbar() + '<main class="home"><h1 class="page-title">' + h(hello) + '</h1>' + welcome + pp + awayBanner(away) + tripLinks + quiet
+      + '<a class="docs" href="#/docs"><span class="big">🛂</span><span><h3>My documents</h3><p>Passports, visas, insurance and certificates, always to hand.</p></span><span class="go">Open ›</span></a>' + reminders
+      + inviteCard() + installCard() + credits() + '</main>' + FAB, function () { tabbar('shelf'); wireWeather(away); });
   });
 }
 
 function tcard(t) {
   var c = coverOf(t), st = stage(t), from = fromAdviser(t) && t.source.brand && t.source.brand.name;
-  var when = st === 'away' ? 'Away now' : st === 'coming' ? countdown(t) : st === 'planning' ? 'Being planned' : '';
+  var when = st === 'away' ? 'Away now' : st === 'coming' ? countdown(t) : st === 'planning' ? 'Being planned' : st === 'life' && validDate(t.start) && t.start > today() ? countdown(t) || 'Coming up' : '';
   return '<a class="tcard" href="#/trip/' + h(t.id) + '"><span class="th2">' + (c ? '<img data-photo="' + h(c) + '" alt="">' : '') + '</span><span><h3>' + h(t.title || 'Untitled trip') + '</h3>'
     + '<p>' + h([dateRange(t), t.destination].filter(Boolean).join(' · ')) + '</p>' + (when || from ? '<p>' + (when ? '<span class="when">' + h(when) + '</span>' : '') + (when && from ? ' · ' : '') + (from ? 'From ' + h(from) : '') + '</p>' : '') + '</span></a>';
 }
 function tripsView() {
   return DB.all('trips').then(function (trips) {
-    var groups = [['away', 'Away now'], ['coming', 'Coming up'], ['planning', 'Being planned']].map(function (g) {
+    var groups = [['coming', 'Coming up'], ['planning', 'Being planned']].map(function (g) {      // the trip under way is on Home
       var mine = sortBooks(trips.filter(function (t) { return stage(t) === g[0]; }), g[0]);
       return mine.length ? '<p class="group">' + g[1] + '</p>' + mine.map(tcard).join('') : '';
     }).join('');
-    var away = trips.filter(function (t) { return stage(t) === 'away'; });
+    var away = trips.filter(function (t) { return stage(t) === 'away'; })[0];
+    var awayNote = away ? '<a class="docs" href="#/"><span class="big">🧭</span><span><h3>You are away now</h3><p>Everything for ' + h(away.title || 'your trip') + ' is on Home.</p></span><span class="go">Home ›</span></a>' : '';
     var mem = sortBooks(trips.filter(function (t) { return stage(t) === 'memories'; }), 'memories');
+    var ppCard = '<a class="docs" href="#/passport"><span class="big">📘</span><span><h3>Your traveller\'s passport</h3><p>Country stamps, region badges and the wonders you have seen.</p></span><span class="go">Open ›</span></a>';
     var mapCard = '<a class="docs" href="#/maps"><span class="big">🗺️</span><span><h3>Map of your journeys</h3><p>Every place on your shelf, and the route of each trip.</p></span><span class="go">Open ›</span></a>';
-    show(brandbar() + '<main><h1 class="page-title">Trips</h1><p class="page-lead">Travel and adventures: the trips to come, the one you are on, and the ones you remember.</p>' + mapCard + awayBanner(away)
-      + (groups || '<div class="welcome"><p>No trips coming up. Tap <b>＋</b> to add one, flights, hotels and plans, day by day.</p></div>')
-      + '<p class="group">Travel memories</p>' + bookcase(mem, 'memories', 'Trips you have been on. Add one with ＋')
-      + credits() + '</main>' + FAB, function () { tabbar('trips'); wireWeather(away); });
+    show(brandbar() + '<main><h1 class="page-title">Trips</h1><p class="page-lead">Holidays to plan and look forward to, and the ones you remember.</p>' + awayNote
+      + (groups || '<div class="welcome"><p>No trips coming up. Tap <b>＋</b> to plan one, flights, hotels and plans, day by day.</p></div>')
+      + '<p class="group">Travel memories</p>' + bookcase(mem, 'memories', 'Trips you have been on. Add one with ＋') + ppCard + mapCard
+      + credits() + '</main>' + FAB, function () { tabbar('trips'); });
   });
 }
 function memoriesView() { location.hash = '#/trips'; }
 
-/* Occasions: life's moments, a shelf for each category of the vision, and the dates coming round */
+/* Occasions: life's moments, a shelf for each category of the vision (the dates coming round are on Home) */
 function occasionsView() {
   return DB.all('trips').then(function (trips) {
     show(brandbar() + '<main><h1 class="page-title">Occasions</h1><p class="page-lead">Births, weddings, birthdays, celebrations, family stories, and those forever remembered.</p>'
-      + remindersCard(trips) + lifeShelves(trips, true) + credits() + '</main>' + FAB, function () { tabbar('occasions'); });
+      + lifeShelves(trips, true) + credits() + '</main>' + FAB, function () { tabbar('occasions'); });
   });
 }
 
@@ -3697,7 +3701,7 @@ function bookView(id, jump) {
     var back = t.back || {};
     var backHtml = (back.photo || back.text) ? '<section class="backcover' + (back.photo ? ' has-img' : '') + '"' + (back.photo ? ' data-bg="' + h(back.photo) + '"' : '') + '>' + (back.text ? '<div class="shade"><p>' + h(back.text) + '</p></div>' : '') + '</section>' : '';
     var c0 = coverOf(t);
-    show('<div class="topbar"><div class="in"><a class="pill" href="#/">‹ Shelf</a><span class="tb-title">' + h(brand && brand.name ? brand.name : 'Wayshelf') + '</span>'
+    show('<div class="topbar"><div class="in"><a class="pill" href="' + (isEvent(t) ? '#/occasions">‹ Occasions' : '#/trips">‹ Trips') + '</a><span class="tb-title">' + h(brand && brand.name ? brand.name : 'Wayshelf') + '</span>'
       + (t.kind !== 'event' ? '<a class="pill" href="#/maps/' + h(t.id) + '">🗺️ Map</a>' : '')       // this trip's route on its own
       + '<button class="pill" data-act="share" data-id="' + h(t.id) + '">' + icon('share') + 'Share</button><a class="pill" href="#/edit/' + h(t.id) + '">' + icon('edit') + 'Edit</a></div></div>'
       + '<header class="bookhead' + (mem ? ' memoriam' : '') + '"><div class="hero' + (c0 ? '' : ' plain') + '"' + (c0 ? ' data-bg="' + h(c0) + '"' : '') + '></div><div class="titleband"><div class="in"><div class="kick">' + h(kick) + '</div><h1>' + h(t.title || 'Untitled') + '</h1>'
@@ -4998,7 +5002,7 @@ document.addEventListener('click', function (ev) {
     case 'add': addSheet(); break;
     case 'guides-now': downloadTours(b, { trip: b.dataset.id || '', again: !!b.dataset.again, all: !b.dataset.id }); break;
     case 'check-now': toast('Checking…'); checkFeeds(true); setTimeout(route, 2500); break;
-    case 'pp-later': try { localStorage.setItem('ws-pp-later', '1'); } catch (e) {} route(); break;     // the passport stays in More
+    case 'pp-later': try { localStorage.setItem('ws-pp-later', '1'); } catch (e) {} route(); break;     // the passport stays on Trips and in More
     case 'sheet-close': $('#sheet').hidden = true; break;
     case 'invite-app': inviteSheet(); break;
     case 'new':
@@ -5142,7 +5146,7 @@ document.addEventListener('click', function (ev) {
       if (t.collab && t.collab.role === 'owner' && !t.collab.gone && confirm('Also stop sharing it? Everyone who has joined keeps their copy but gets no more updates. Cancel to keep it shared.')) {
         bookApi('a=delete&id=' + t.collab.id, { token: t.collab.tok.owner, body: '' }).catch(function () {});
       }
-      DB.del('trips', t.id).then(function () { return Promise.all(gone.map(function (id) { return DB.del('photos', id); })); }).then(function () { editing = null; location.hash = '#/'; toast('Deleted'); }); break;
+      DB.del('trips', t.id).then(function () { return Promise.all(gone.map(function (id) { return DB.del('photos', id); })); }).then(function () { editing = null; location.hash = isEvent(t) ? '#/occasions' : '#/trips'; toast('Deleted'); }); break;
     case 'doc-add':
       var kind = $('[data-f="_dkind"]').value, who = $('[data-f="_dwho"]').value.trim(), exp = $('[data-f="_dexp"]').value;
       pickFiles('image/*,application/pdf', false).then(function (fs) {
@@ -5208,7 +5212,7 @@ function route() {
   var go = !p.length ? shelfView() : p[0] === 'trip' ? bookView(p[1], p[2] === 'today') : p[0] === 'edit' ? editView(p[1], p[2] === 'day' ? p[3] : null)
     : p[0] === 'docs' ? docsView() : p[0] === 'more' ? moreView() : p[0] === 'help' ? helpView(p[1]) : p[0] === 'trips' ? tripsView() : p[0] === 'memories' ? memoriesView()
       : p[0] === 'maps' ? mapsView(p[1]) : p[0] === 'passport' ? (p[1] === 'countries' ? passportCountriesView() : p[1] === 'sites' ? passportSitesView() : p[1] === 'places' || p[1] === 'club' ? passportPlacesView() : passportView()) : p[0] === 'occasions' ? occasionsView() : p[0] === 'shared' ? sharedView() : shelfView();
-  return Promise.resolve(go).catch(function (e) { show('<main class="editor"><div class="card"><p>Something went wrong: ' + h(e && e.message) + '</p><a class="btn" href="#/">Back to the shelf</a></div></main>'); });
+  return Promise.resolve(go).catch(function (e) { show('<main class="editor"><div class="card"><p>Something went wrong: ' + h(e && e.message) + '</p><a class="btn" href="#/">Back to Home</a></div></main>'); });
 }
 window.addEventListener('hashchange', function () { var was = editing; if (was && saveTimer) flushSave(); route(); });
 window.addEventListener('pagehide', function () { if (editing && saveTimer) flushSave(); });
@@ -5254,7 +5258,7 @@ if ('serviceWorker' in navigator) {
 }
 signal();
 // opened from its icon (no page asked for), Wayshelf opens on the traveller's passport, once they have one; the shelf is
-// a tap away (My Shelf). A link to something (#/add…, #/trip/…, #/) opens that.
+// a tap away (Home). A link to something (#/add…, #/trip/…, #/) opens that.
 if (!location.hash || location.hash === '#') {
   myPassport().then(function (p) {
     if (p && (!location.hash || location.hash === '#')) history.replaceState(null, '', location.pathname + location.search + '#/passport');
