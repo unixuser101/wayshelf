@@ -2481,8 +2481,9 @@ function passportBook(trips, me, whs, list) {
 }
 function passportBook0(trips, me, whs) {
   var tv = travels(trips, WONDERS.concat(whs || []).concat(colItems(true))), home = homeCountry(trips, me), hidden = me.hidden || [];
+  var dated = me.stampDates || {};        // a date the traveller gave a trip's stamp that has none of its own (a memory with no dates)
   var stamps = tv.visits.filter(function (v) { return hidden.indexOf(v.key) < 0; }).map(function (v) {
-    return { key: v.key, cc: v.cc, date: v.seen ? v.date : v.soon, seen: v.seen, trip: v.trip, tripId: v.tripId, mine: false, pics: picsOf(me, 'cc-' + v.cc).length };
+    return { key: v.key, cc: v.cc, date: v.seen ? (v.date || dated[v.key] || '') : v.soon, seen: v.seen, trip: v.trip, tripId: v.tripId, mine: false, pics: picsOf(me, 'cc-' + v.cc).length };
   }).concat((me.visits || []).map(function (v) { return { key: 'me|' + v.id, id: v.id, cc: v.cc, date: v.date || '', seen: true, trip: '', note: v.note || '', mine: true, pics: picsOf(me, 'cc-' + v.cc).length }; }));
   var seen = {}, soon = {};
   stamps.forEach(function (s) { if (s.seen) seen[s.cc] = (seen[s.cc] || 0) + 1; });
@@ -2641,11 +2642,10 @@ function passportView() {
 
       // stamps: every visit, the oldest first, then those undated, then the countries still to come
       // only where the traveller has been: a trip to come stamps nothing until its days have passed
-      var noDate = (me.visits || []).filter(function (v) { return !v.date && v.cc !== home; }).length;
       var list = pb.stamps.filter(function (s) { return s.seen && s.cc !== home; }).sort(function (a, b) { return (b.date || '0') < (a.date || '0') ? -1 : (b.date || '0') > (a.date || '0') ? 1 : 0; });     // the newest first; undated at the end
       var stamps = '<section class="pp-page"><div class="pp-headrow"><p class="pp-head">Visas · Stamps</p><a class="btn small" href="#/passport/countries">＋ Add countries</a></div>'
         + (list.length ? '<p class="small pp-tip">' + list.filter(function (s) { return s.seen; }).length + ' stamps. Tap one to see it, add another visit or take it out.'
-          + (noDate ? ' <button class="link" id="ppDates">' + noDate + ' without a date: 📋 dates from a list</button>' : '') + '</p><div class="pp-stamps">' + list.map(stampHTML).join('') + '</div>'
+          + (list.some(function (s) { return !s.date; }) ? ' <button class="link" id="ppDates">' + list.filter(function (s) { return !s.date; }).length + ' without a date: 📋 dates from a list</button>' : '') + '</p><div class="pp-stamps">' + list.map(stampHTML).join('') + '</div>'
           : '<p class="small">Your stamps appear here as you travel: every country on your trips and memories. Add the countries you have been to before with <b>＋ Add countries</b>.</p>') + '</section>';
 
       // a badge; with tap (its data-… attribute), a tap opens the places it counts, to tick or untick
@@ -2897,7 +2897,8 @@ function passportCountriesView() {
   });
 }
 /* dates from a list: the traveller's own notes of where they went and when (a table, a CSV, lines of text; from their
-   notes or their social media), to date the stamps they added without one. Only a stamp with no date is given one,
+   notes or their social media), to date the stamps that have none: those they added, and a trip's or memory's with no
+   dates of its own (kept in the passport, stampDates, the book unchanged). Only a stamp with no date is given one,
    and only after the traveller sees what each would get; stamps with a date, and the trips', stay as they are. A
    table's rows are read one country to a row (its first cell), so a country named in passing elsewhere in a row, or
    in notes below the table, dates nothing. A date still to come is left out. */
@@ -2975,27 +2976,28 @@ function datesFromList(text) {  // {cc: [dates]}, from the rows of a table, or e
 }
 /* for each stamp the traveller added with no date, the date the list gives it: the one its row gives that country, or
    for a second stamp with no date the next, never in a month that already has a stamp there; home has no stamp */
+function undatedStamps(stamps, home) { return stamps.filter(function (s) { return s.seen && !s.date && s.cc !== home; }); }
 function datesToFill(me, stamps, by, home) {
   var taken = {}, out = [];
   stamps.forEach(function (s) { if (s.date) (taken[s.cc] = taken[s.cc] || []).push(s.date.slice(0, 7)); });
-  (me.visits || []).forEach(function (v) {
-    if (v.date || !by[v.cc] || v.cc === home) return;
+  undatedStamps(stamps, home).forEach(function (v) {        // the traveller's own, and a trip's with no dates of its own
+    if (!by[v.cc]) return;
     var d = by[v.cc].filter(function (x) { return (taken[v.cc] || []).indexOf(x.slice(0, 7)) < 0; })[0];
     if (!d) return;
     (taken[v.cc] = taken[v.cc] || []).push(d.slice(0, 7));
-    out.push({ id: v.id, cc: v.cc, date: d });
+    out.push({ ref: v.mine ? v.id : v.key, mine: v.mine, cc: v.cc, date: d });
   });
   return out;
 }
-function datesSheet(me, stamps, home, done) {
+function datesSheet(me, stamps, home, done) {      // stamps: the passport's, as passportBook has them
   var s = $('#sheet');
-  var undated = (me.visits || []).filter(function (v) { return !v.date && v.cc !== home; });
+  var undated = undatedStamps(stamps, home);
   var ask = function () {
     s.innerHTML = '<div class="sheet-in pp-sheet"><h3>📋 Dates from a list</h3>'
-      + '<p class="small">Have a list of where you have been and when, in your notes, a spreadsheet or from your social media? Paste it here or choose the file, and Wayshelf dates the stamps you added without one. You see each date before anything changes, and stamps that have a date stay as they are.</p>'
+      + '<p class="small">Have a list of where you have been and when, in your notes, a spreadsheet or from your social media? Paste it here or choose the file, and Wayshelf dates your stamps that have none. You see each date before anything changes, and stamps that have a date stay as they are.</p>'
       + '<p class="small"><b>' + undated.length + '</b> of your stamps ' + (undated.length === 1 ? 'has' : 'have') + ' no date.</p>'
       + '<label class="fld"><span>Your list</span><textarea id="pdText" rows="7" placeholder="e.g.&#10;Italy, 13 Oct 2018&#10;Peru 23 May 2018&#10;Japan 2025-05-08"></textarea></label>'
-      + '<p><label class="btn ghost small">📄 Choose a file<input type="file" id="pdFile" accept=".md,.txt,.csv,.tsv,text/*" hidden></label></p>'
+      + '<p><label class="btn ghost small">📄 Choose a file<input type="file" id="pdFile" hidden></label></p>'
       + '<button class="btn" id="pdFind">Find the dates</button> <button class="link" data-act="sheet-close">Close</button><p class="small" id="pdMsg"></p></div>';
     s.hidden = false;
     $('#pdFile').onchange = function () {
@@ -3010,12 +3012,12 @@ function datesSheet(me, stamps, home, done) {
     };
   };
   var offer = function (fill, by) {
-    var left = undated.filter(function (v) { return !fill.some(function (x) { return x.id === v.id; }); }).map(function (v) { return landName(v.cc); });
+    var left = undated.filter(function (v) { return !fill.some(function (x) { return x.ref === (v.mine ? v.id : v.key); }); }).map(function (v) { return landName(v.cc); });
     left = left.filter(function (n, i) { return left.indexOf(n) === i; }).sort();
     s.innerHTML = '<div class="sheet-in pp-sheet"><h3>📋 Dates from a list</h3>'
       + '<p class="small">Dates for <b>' + fill.length + '</b> of your ' + undated.length + ' stamps without one. Untick any to leave as it is.</p>'
       + '<ul class="pp-ticks pd-list">' + fill.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; }).map(function (x) {
-        return '<li><label><input type="checkbox" data-id="' + h(x.id) + '" checked> ' + flagOf(x.cc) + ' ' + h(landName(x.cc)) + ' <small>' + h(stampDate(x.date)) + '</small></label></li>';
+        return '<li><label><input type="checkbox" data-id="' + h(x.ref) + '" checked> ' + flagOf(x.cc) + ' ' + h(landName(x.cc)) + ' <small>' + h(stampDate(x.date)) + '</small></label></li>';
       }).join('') + '</ul>'
       + (left.length ? '<p class="small">Not in the list, so still without a date: ' + h(left.join(', ')) + '.</p>' : '')
       + '<button class="btn" id="pdSave">Fill in these dates</button> <button class="link" id="pdBack">Back</button></div>';
@@ -3024,7 +3026,11 @@ function datesSheet(me, stamps, home, done) {
     $('#pdSave').onclick = function () {
       var on = {}; $$('[data-id]', s).forEach(function (b) { if (b.checked) on[b.dataset.id] = 1; });
       var n = 0;
-      fill.forEach(function (x) { if (!on[x.id]) return; var v = (me.visits || []).filter(function (y) { return y.id === x.id && !y.date; })[0]; if (v) { v.date = x.date; n++; } });
+      fill.forEach(function (x) {
+        if (!on[x.ref]) return;
+        if (!x.mine) { me.stampDates = me.stampDates || {}; if (!me.stampDates[x.ref]) { me.stampDates[x.ref] = x.date; n++; } return; }
+        var v = (me.visits || []).filter(function (y) { return y.id === x.ref && !y.date; })[0]; if (v) { v.date = x.date; n++; }
+      });
       if (!n) { s.hidden = true; return; }
       savePassport(me).then(function () { s.hidden = true; if (done) done(); toast(n + ' stamp' + (n === 1 ? '' : 's') + ' dated'); });
     };
@@ -4041,6 +4047,8 @@ function restorePassport(p) {
     var have = {}; (me.sites || []).forEach(function (x) { have[x.id] = 1; });
     me.sites = (me.sites || []).concat((p.sites || []).filter(function (x) { return x && x.id && !have[x.id]; }));
     me.notSites = (me.notSites || []).concat((p.notSites || []).filter(function (k) { return (me.notSites || []).indexOf(k) < 0; }));
+    me.stampDates = me.stampDates || {};
+    Object.keys(p.stampDates || {}).forEach(function (k) { if (!me.stampDates[k]) me.stampDates[k] = p.stampDates[k]; });
     me.pics = me.pics || {};
     Object.keys(p.pics || {}).forEach(function (k) { me.pics[k] = (me.pics[k] || []).concat((p.pics[k] || []).filter(function (id) { return (me.pics[k] || []).indexOf(id) < 0; })); });
     ['places', 'tcc'].forEach(function (f) { me[f] = (me[f] || []).concat((p[f] || []).filter(function (k) { return (me[f] || []).indexOf(k) < 0; })); });   // tcc: an earlier Wayshelf's ticks

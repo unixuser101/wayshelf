@@ -89,7 +89,7 @@ Every trip stamps your passport with each country it takes you to, dated the day
 
 **Before Wayshelf?** Tap **＋ Add countries** on the stamps page. Every country and territory is there, by region, with a search: tick the ones you have been to. Use **＋ visit** to add a visit with its date, a month or just a year.
 
-**Have a list of where you have been?** From your notes, a spreadsheet or your social media: tap **📋 Dates from a list** (on the Countries page, or beside your stamps when some have no date), paste it or choose the file, and Wayshelf dates the stamps you added without one. A country with its date on each line, or a table with the country first, is enough. You see each date and can untick any before anything changes; stamps that already have a date stay as they are.
+**Have a list of where you have been?** From your notes, a spreadsheet or your social media: tap **📋 Dates from a list** (on the Countries page, or beside your stamps when some have no date), paste it or choose the file, and Wayshelf dates your stamps that have none: countries you ticked, and those from memories with no dates of their own (the memory itself is not changed). A country with its date on each line, or a table with the country first, is enough. You see each date and can untick any before anything changes; stamps that already have a date stay as they are.
 
 **Tap a stamp** to see the trip it came from, add another visit, see that country's World Heritage sites and photos, or take the stamp out (for a place a trip put in the wrong country; the trip itself is not changed).
 

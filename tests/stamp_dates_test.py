@@ -1,5 +1,6 @@
 """Passport: dates from a list. A made-up traveller's stamps without a date are dated from their own list (a table,
 as from their notes or social media; or lines of text), after they see each date; stamps with a date stay as they are.
+A memory with no dates stamps its country undated: the list dates that stamp too, in the passport, the memory unchanged.
 
     python tests/stamp_dates_test.py
 
@@ -29,6 +30,7 @@ LIST.write_text('''# Where we have been
 | France | 28 Sep 2018 (Paris) | Provence Aug 2020 |
 | United Kingdom | 14 Jun 2016 | London May 2023 |
 | Czech Republic (#44) | 18 Aug 2022 (Prague) | 18-19 Aug 2022 |
+| Peru | 23 May 2018 (flying to Lima) | Cusco 29 May 2018 |
 | Hong Kong (territory) | 6 May 2025 | 6-7 May 2025 |
 | Costa Rica (#81, planned) | From 21 Dec 2099 | Not yet |
 
@@ -52,15 +54,20 @@ with sync_playwright() as p:
     pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
     pg.goto(BASE); pg.wait_for_function('window.DB')
     pg.evaluate("me => DB.put('passport', me)", ME)
+    mem = {'id': 'peru', 'kind': 'memory', 'title': 'Our Peru trip', 'start': '', 'end': '', 'placesV': pg.evaluate('PLACES_VERSION'),
+           'places': {'Cusco, Peru': {'lat': -13.53, 'lon': -71.97, 'cc': 'PE', 'tz': 'America/Lima', 'n': 'Cusco'}},
+           'days': [{'date': '', 'title': 'Cusco', 'location': 'Cusco, Peru', 'items': []}]}
+    pg.evaluate("t => DB.put('trips', t)", mem)
     pg.evaluate("() => localStorage.setItem('ws-pp-later','1')")
     pg.goto(BASE + '#/passport'); pg.wait_for_selector('#ppDates')
-    check('10 without a date' in pg.inner_text('#ppDates'), 'the stamps page says how many have no date (home and dated ones apart)')
+    check('11 without a date' in pg.inner_text('#ppDates'), 'the stamps page says how many have no date (home and dated ones apart)')
     pg.click('#ppDates'); pg.wait_for_selector('#pdFile', state='attached')
     pg.set_input_files('#pdFile', str(LIST)); pg.wait_for_selector('#pdSave')
     rows = pg.locator('.pd-list li').all_inner_texts()
     print('  offered:', rows)
     txt = ' | '.join(rows)
-    check(len(rows) == 7, 'seven stamps offered a date: Italy, Malta, Israel, the UK twice, Czechia, Hong Kong')
+    check(len(rows) == 8, 'eight stamps offered a date: Italy, Malta, Israel, the UK twice, Czechia, Hong Kong, and the memory\'s Peru')
+    check('23 MAY 2018' in txt, "a memory's stamp with no date of its own is offered one")
     check('13 OCT 2018' in txt and '15 AUG 2025' in txt and '19 APR 2019' in txt, "each row's own first date, not one from its notes")
     check('14 JUN 2016' in txt and 'MAY 2023' in txt, "a second stamp with no date gets the country's next date")
     check('18 AUG 2022' in txt and '06 MAY 2025' in txt, 'other names: Czech Republic, Hong Kong')
@@ -70,6 +77,8 @@ with sync_playwright() as p:
     pg.uncheck('[data-id="v-il"]'); pg.click('#pdSave'); pg.wait_for_selector('#sheet', state='hidden')
     me = pg.evaluate("DB.get('passport', 'me')"); v = {x['id']: x['date'] for x in me['visits']}
     print('  saved:', v)
+    check(me.get('stampDates', {}).get('peru|PE') == '2018-05-23', "the memory's stamp dated in the passport")
+    check(pg.evaluate("DB.get('trips','peru')")['start'] == '' , 'the memory itself unchanged')
     check(v['v-it'] == '2018-10-13' and v['v-mt'] == '2025-08-15' and v['v-cz'] == '2022-08-18' and v['v-hk'] == '2025-05-06', 'the dates saved')
     check(sorted([v['v-gb1'], v['v-gb2']]) == ['2016-06-14', '2023-05'], 'both UK stamps dated, a visit each')
     check(v['v-il'] == '' and v['v-fr'] == '2019' and v['v-nz'] == '' and v['v-jo'] == '', 'an unticked one, a dated one and those not in the list unchanged')
