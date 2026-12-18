@@ -5257,11 +5257,12 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('controllerchange', function () { if (reloaded || !hadController) return; reloaded = true; if (editing && saveTimer) flushSave(); location.reload(); });
 }
 signal();
-// opened from its icon (no page asked for), Wayshelf opens on the traveller's passport, once they have one; the shelf is
-// a tap away (Home). A link to something (#/add…, #/trip/…, #/) opens that.
+// opened from its icon (no page asked for), Wayshelf opens on Home while a trip is under way (everything for it is there),
+// and otherwise on the traveller's passport, once they have one. A link to something (#/add…, #/trip/…, #/) opens that.
 if (!location.hash || location.hash === '#') {
-  myPassport().then(function (p) {
-    if (p && (!location.hash || location.hash === '#')) history.replaceState(null, '', location.pathname + location.search + '#/passport');
+  Promise.all([myPassport(), DB.all('trips').catch(function () { return []; })]).then(function (r) {
+    var p = r[0], away = r[1].some(function (t) { return stage(t) === 'away'; });
+    if (p && !away && (!location.hash || location.hash === '#')) history.replaceState(null, '', location.pathname + location.search + '#/passport');
     route(); refreshAvatar();
   });
 } else { route(); myPassport().then(refreshAvatar); }            // the traveller's own picture in the corner, once the passport is read

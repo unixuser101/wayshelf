@@ -47,7 +47,7 @@ Give it a title, where it is and its dates, and it takes its place on the shelf.
 
 ### 4. Set up your passport
 
-Tap **Set up your traveller's passport** on **Home**: your name, your home country and a photo. Your trips stamp it with every country you visit, and you earn badges as you explore. From then on, Wayshelf opens on your passport, and your picture in the top corner of every page brings you back to it. See [Your traveller's passport](#passport).
+Tap **Set up your traveller's passport** on **Home**: your name, your home country and a photo. Your trips stamp it with every country you visit, and you earn badges as you explore. From then on, Wayshelf opens on your passport (or on **Home** while you are away on a trip), and your picture in the top corner of every page brings you back to it. See [Your traveller's passport](#passport).
 
 ### Finding your way around
 
@@ -79,7 +79,7 @@ Every country you visit, stamped. Every region explored, a badge. And the count 
 
 Each person has their own passport, on their own phone. The first time you open Wayshelf, tap **Set up your traveller's passport** on **Home**, then check your name, choose your home country, and tap the photo box to add a picture.
 
-After that, Wayshelf opens on your passport. Your picture sits in the top corner of every page: tap it to come back here. Your passport is on **Trips** too, and **Home**, **Trips** and **Occasions** at the bottom take you to what is happening now and to your books.
+After that, Wayshelf opens on your passport, or on **Home** while you are away on a trip. Your picture sits in the top corner of every page: tap it to come back here. Your passport is on **Trips** too, and **Home**, **Trips** and **Occasions** at the bottom take you to what is happening now and to your books.
 
 The cover carries your name, your title (see [World 100](#world100)) and every badge you have earned, pinned on in gold, silver or bronze.
 
