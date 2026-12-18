@@ -2641,7 +2641,7 @@ function passportView() {
 
       // stamps: every visit, the oldest first, then those undated, then the countries still to come
       // only where the traveller has been: a trip to come stamps nothing until its days have passed
-      var list = pb.stamps.filter(function (s) { return s.seen && s.cc !== home; }).sort(function (a, b) { return (a.date || '9') < (b.date || '9') ? -1 : (a.date || '9') > (b.date || '9') ? 1 : 0; });
+      var list = pb.stamps.filter(function (s) { return s.seen && s.cc !== home; }).sort(function (a, b) { return (b.date || '0') < (a.date || '0') ? -1 : (b.date || '0') > (a.date || '0') ? 1 : 0; });     // the newest first; undated at the end
       var stamps = '<section class="pp-page"><div class="pp-headrow"><p class="pp-head">Visas · Stamps</p><a class="btn small" href="#/passport/countries">＋ Add countries</a></div>'
         + (list.length ? '<p class="small pp-tip">' + list.filter(function (s) { return s.seen; }).length + ' stamps. Tap one to see it, add another visit or take it out.</p><div class="pp-stamps">' + list.map(stampHTML).join('') + '</div>'
           : '<p class="small">Your stamps appear here as you travel: every country on your trips and memories. Add the countries you have been to before with <b>＋ Add countries</b>.</p>') + '</section>';
