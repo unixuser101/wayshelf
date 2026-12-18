@@ -1,0 +1,75 @@
+# Puts the newest Wayshelf on the website by FTP each time main changes, then checks the website shows it.
+#
+# Needs these repository secrets (Settings › Secrets and variables › Actions):
+#   FTP_SERVER    the FTP address, e.g. ftp.agelessexplorer.co.uk
+#   FTP_USERNAME  the FTP user name
+#   FTP_PASSWORD  the FTP password
+#   FTP_ROOT      optional: the folder the "wayshelf" folder sits in when you connect by FTP, ending in /, e.g.
+#                 public_html/ or proposals.agelessexplorer.co.uk/ (leave it out if "wayshelf" is right there)
+# And optionally these repository variables:
+#   FTP_PROTOCOL  ftps (the default, the password goes encrypted) or ftp, if the host has no FTPS
+#   WAYSHELF_URL  the address Wayshelf is at (default https://proposals.agelessexplorer.co.uk/wayshelf/)
+#
+# Only files this workflow uploaded itself are ever removed from the website; the shared books' folders beside
+# "wayshelf" (_wayshelf_shares, _wayshelf_books, _wayshelf_news) are never touched.
+name: Deploy to the website
+
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', 'update/**', 'help/**', 'tools/**', 'build.py', '.github/workflows/deploy.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Build
+        id: build
+        run: |
+          python build.py | tee build.log
+          echo "version=$(grep -oE 'Built Wayshelf [0-9a-f]+' build.log | awk '{print $3}')" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the app
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ${{ vars.FTP_PROTOCOL || 'ftps' }}
+          local-dir: ./dist/wayshelf/
+          server-dir: ${{ secrets.FTP_ROOT }}wayshelf/
+
+      - name: Upload the update page
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ${{ vars.FTP_PROTOCOL || 'ftps' }}
+          local-dir: ./dist/wayshelf-update/
+          server-dir: ${{ secrets.FTP_ROOT }}wayshelf-update/
+
+      - name: Check the website has the new version
+        env:
+          URL: ${{ vars.WAYSHELF_URL || 'https://proposals.agelessexplorer.co.uk/wayshelf/' }}
+          VERSION: ${{ steps.build.outputs.version }}
+        run: |
+          for i in 1 2 3 4 5 6; do
+            if curl -fsS -H 'Cache-Control: no-cache' "$URL?check=$GITHUB_RUN_ID-$i" | grep -q "v=$VERSION"; then
+              echo "The website is on Wayshelf $VERSION"; exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::The upload finished, but $URL does not show Wayshelf $VERSION. FTP_ROOT may point at the wrong folder."
+          exit 1
