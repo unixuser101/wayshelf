@@ -45,6 +45,7 @@ wx = [{'daily': {'time': [d(0), d(1), d(2)], 'weather_code': [95, 3, 2], 'temper
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     ctx = b.new_context(viewport={'width': 360, 'height': 780}, device_scale_factor=2, is_mobile=True, has_touch=True, timezone_id='America/Panama')
+    ctx.route('**/share.php?a=ping', lambda r: r.fulfill(status=400, content_type='application/json', body='{"error": "no such thing"}'))   # hosted with its server
     ctx.route('**/news.php*', lambda r: r.fulfill(json=news))
     asked = []
     def flight_php(r):

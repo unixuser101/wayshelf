@@ -540,3 +540,7 @@ details.pp-land ul{border:0;border-top:1px solid var(--soft);border-radius:0 0 1
 .look-sheet .lk-pic{width:100%;max-height:38vh;object-fit:cover;border-radius:12px;margin:4px 0 8px;background:var(--soft)}
 .lk-who{position:static;margin:6px 0}
 .gd-talk{flex-wrap:wrap}.gd-talk .btn{margin:0}
+
+/* the light word of Tailorway in the credits */
+.tw-credit { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; color: inherit; }
+.tw-credit img { border-radius: 5px; }

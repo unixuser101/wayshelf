@@ -786,7 +786,7 @@ function nextCardHTML(t) {
         + '<div class="nu-what">' + ic + '<b>' + h(it.title || (TYPES.filter(function (x) { return x[0] === ty; })[0] || [0, 'Plans'])[1]) + '</b></div>'
         + (it.when || place ? '<p class="nu-meta">' + [it.when, place].filter(Boolean).map(h).join(' · ') + '</p>' : '')
         + facts.map(function (f) { return '<p class="nu-fact"><span>' + h(f[0]) + '</span> ' + (/phone|tel/i.test(f[0]) ? '<a href="tel:' + h(String(f[1]).replace(/[^\d+]/g, '')) + '">' + h(f[1]) + '</a>' : h(f[1])) + '</p>'; }).join('')
-        + (fno && connKey('flightaware') && s.d.date <= iso(new Date(Date.now() + 864e5)) ? '<div class="fl-box" data-flight="' + h(fno) + '" data-day="' + h(s.d.date) + '"></div>' : '')
+        + (fno && hasServer() && connKey('flightaware') && s.d.date <= iso(new Date(Date.now() + 864e5)) ? '<div class="fl-box" data-flight="' + h(fno) + '" data-day="' + h(s.d.date) + '"></div>' : '')
         + (map || link || fno ? '<p class="nu-links">' + (fno ? '<a href="' + h(liveLink(fno)) + '" target="_blank" rel="noopener">✈️ Live status</a>' : '') + (map ? '<a href="' + h(map) + '" target="_blank" rel="noopener">🗺️ Directions</a>' : '') + (link ? '<a href="' + h(link) + '" target="_blank" rel="noopener">' + h(it.link_text || 'Booking') + ' ›</a>' : '') + '</p>' : '')
         + '</div>';
     }).join('') + '</section>';
@@ -799,7 +799,7 @@ function newsWhere(t) {
   var cc = ccOf(g);
   return cc ? { cc: cc, country: landName(cc), place: String((g.n || n || '').split(',')[0]).trim(), lat: g.lat, lon: g.lon } : null;
 }
-function newsButton(t) { return newsWhere(t) ? '<button class="btn ghost small" data-news="' + h(t.id) + '">📰 Local news</button>' + (aiChosen() ? '<button class="btn ghost small" data-look="' + h(t.id) + '">📷 What am I looking at?</button>' : '') : ''; }
+function newsButton(t) { return newsWhere(t) ? (hasServer() ? '<button class="btn ghost small" data-news="' + h(t.id) + '">📰 Local news</button>' : '') + (aiChosen() ? '<button class="btn ghost small" data-look="' + h(t.id) + '">📷 What am I looking at?</button>' : '') : ''; }
 var FCDO_ALERT = { avoid_all_but_essential_travel_to_parts: 'advises against all but essential travel to parts of the country',
   avoid_all_travel_to_parts: 'advises against all travel to parts of the country',
   avoid_all_but_essential_travel_to_whole_country: 'advises against all but essential travel to the whole country',
@@ -1633,7 +1633,7 @@ function connKey(id) { try { return localStorage.getItem('ws-key-' + id) || ''; 
 function setConnKey(id, k) { try { if (k) localStorage.setItem('ws-key-' + id, k); else localStorage.removeItem('ws-key-' + id); localStorage.removeItem('ws-model-' + id); } catch (e) {} if (k && AI[id]) setTimeout(function () { syncGuides(true); }, 500); }
 function connectionsHTML() {
   return '<h2>Connections</h2><div class="card conns"><p class="small">Optional extras from other services. Each needs your own free account with them: your key stays on this phone and is sent only with that service\'s own lookups.</p>'
-    + CONNECTIONS.map(function (c) {
+    + CONNECTIONS.filter(function (c) { return c.id !== 'flightaware' || hasServer(); }).map(function (c) {
       var k = connKey(c.id);
       return '<section class="conn" data-conn="' + c.id + '"><h3>' + c.icon + ' ' + h(c.name) + (k ? ' <span class="chip booked">Linked</span>' : '') + '</h3><p>' + h(c.adds) + '</p>'
         + (k ? '<p class="small">Linked with your key ending <b>' + h(k.slice(-4)) + '</b>.</p><p class="row-btns"><button class="btn ghost small" data-conn-test="' + c.id + '">Check it works</button> <button class="link danger" data-conn-off="' + c.id + '">Remove the key</button></p>'
@@ -1706,7 +1706,7 @@ function flightLine(f) {
     + '<p class="small">From FlightAware · ' + h(new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })) + '</p></div>';
 }
 function fillFlights(root) {
-  var key = connKey('flightaware'); if (!key) return;
+  var key = connKey('flightaware'); if (!key || !hasServer()) return;
   $$('[data-flight]', root || document).forEach(function (el) {
     el.innerHTML = '<p class="small">Looking up ' + h(el.dataset.flight) + ' on FlightAware…</p>';
     flightStatus(el.dataset.flight, el.dataset.day, key).then(function (f) { el.innerHTML = f ? flightLine(f) : ''; },
@@ -1883,9 +1883,30 @@ function avatarHTML() {
     + (photo ? '<img src="' + h(photo) + '" alt="">' : initials ? '<span>' + h(initials) + '</span>' : '<span>📘</span>') + '</a>';
 }
 function refreshAvatar() { var a = $('#avatar'); if (a) a.outerHTML = avatarHTML(); }
+/* The website's own helpers (news.php, flight.php, share.php, book.php) are there when Wayshelf is hosted with PHP. On a
+   plain host, such as GitHub Pages, they are not: what needs them (local news, live flight status, sharing by link,
+   shared books) is then not offered, and everything else works the same. Found out once a day, and noted. */
+var SERVER = (function () {
+  try { var c = JSON.parse(localStorage.getItem('ws-server') || 'null'); if (c && Date.now() - c.at < 864e5) return c.has; } catch (e) {}
+  return !/\.github\.io$/.test(location.hostname);              // until known: a GitHub Pages site has none
+})();
+function hasServer() { return SERVER; }
+function checkServer() {
+  return fetch('share.php?a=ping', { cache: 'no-store' }).then(function (r) {
+    return /json/i.test(r.headers.get('content-type') || '');       // share.php answers in JSON, even to a question it does not know
+  }).catch(function () { return null; }).then(function (has) {
+    if (has === null) return;                                       // offline: ask another time
+    try { localStorage.setItem('ws-server', JSON.stringify({ has: has, at: Date.now() })); } catch (e) {}
+    if (has !== SERVER) { SERVER = has; if (typeof route === 'function') route(); }
+  });
+}
+/* Wayshelf is made by Tailorway, the travel platform for advisers: a light word of it, in More */
+var TAILORWAY_URL = 'https://github.com/unixuser101/wayshelf#made-by-tailorway';
 function credits() {
-  return '<p class="credits">Wayshelf is free software, under the <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">GNU AGPL</a>'
-    + (SOURCE_URL ? '<br><a href="' + h(SOURCE_URL) + '" target="_blank" rel="noopener">Source code</a>' : '') + '</p>';
+  return '<p class="credits"><a class="tw-credit" href="' + h(TAILORWAY_URL) + '" target="_blank" rel="noopener"><img src="icons/tailorway.svg" alt="" width="20" height="20"> Made by <b>Tailorway</b></a>'
+    + '<br><span class="small">The travel platform for advisers: give your clients their trips in their own Wayshelf.</span>'
+    + '<br>Wayshelf is free software, under the <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">GNU AGPL</a>'
+    + (SOURCE_URL ? ' · <a href="' + h(SOURCE_URL) + '" target="_blank" rel="noopener">Source code</a>' : '') + '</p>';
 }
 var TAB_ICONS = {
   shelf: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
@@ -2051,7 +2072,7 @@ var STAGE_COLOUR = { away: '#008F9B', coming: '#0B2D4A', planning: '#4ECAC4', me
    sheet, WhatsApp, email or a copied link, or a QR code to scan across the table (vendor/qrcode.js, MIT) ---------- */
 var APP_URL = location.origin + location.pathname.replace(/[^/]*$/, '');          // wherever this copy is hosted
 // where this copy's source code can be had: whoever hosts Wayshelf for others must offer it (GNU AGPL, section 13)
-var SOURCE_URL = '';
+var SOURCE_URL = 'https://github.com/unixuser101/wayshelf';
 function inviteCard(words) {
   return '<a class="docs invite" href="#" data-act="invite-app"><span class="big">💌</span><span><h3>Invite family and friends</h3><p>'
     + h(words || 'Share Wayshelf: free, for everyone\'s trips and life\'s moments, with their own traveller\'s passport.') + '</p></span><span class="go">Invite ›</span></a>';
@@ -3988,7 +4009,7 @@ function moreView() {
       + '<div class="card menu"><a href="#" data-act="invite-app"><span class="big">💌</span><span><b>Invite family and friends</b><small>Share Wayshelf by WhatsApp, email, a link or a QR code</small></span><span class="go">›</span></a>'
       + '<a href="#/passport"><span class="big">📘</span><span><b>Your traveller\'s passport</b><small>Country stamps, region badges and the wonders you have seen</small></span><span class="go">›</span></a>'
       + '<a href="#/docs"><span class="big">🛂</span><span><b>My documents</b><small>Passports, visas, insurance and certificates</small></span><span class="go">›</span></a>'
-      + '<a href="#" data-act="share-books"><span class="big">🔗</span><span><b>Share books</b><small>Send books to family and friends by link, with a PIN if you like</small></span><span class="go">›</span></a>'
+      + '<a href="#" data-act="share-books"><span class="big">🔗</span><span><b>Share books</b><small>' + (hasServer() ? 'Send books to family and friends by link, with a PIN if you like' : 'Send books to family and friends as a file or a PDF') + '</small></span><span class="go">›</span></a>'
       + '<a href="#" data-act="add"><span class="big">＋</span><span><b>Add a book</b><small>A trip or a life moment, or open a file someone sent you</small></span><span class="go">›</span></a>'
       + '<a href="#/help"><span class="big">❓</span><span><b>Help and questions</b><small>How everything works, and answers to what people ask most</small></span><span class="go">›</span></a></div>'
       + (shares().length ? '<h2>Books you are sharing</h2><div class="card">' + shares().map(function (s) {
@@ -4805,6 +4826,14 @@ function shareSheet(firstId) {
     var s = $('#sheet'), pin = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
     var list = all.slice().sort(function (a, b) { return (a.id === firstId ? -1 : b.id === firstId ? 1 : (b.start || '').localeCompare(a.start || '')); });
     var first = all.filter(function (t) { return t.id === firstId; })[0];
+    if (!hasServer()) {
+      s.innerHTML = '<div class="sheet-in"><h3>Share</h3>'
+        + (first ? '<button data-act="pdf" data-id="' + h(first.id) + '"><span>📄</span><span><b>Send as a PDF</b><br><small>For someone without Wayshelf, by WhatsApp or email</small></span></button>' : '')
+        + '<button data-act="share-file" data-id="' + h(firstId || '') + '"><span>📦</span><span><b>Send ' + (firstId ? 'this book' : 'a book') + ' as a file</b><br><small>They open it in their Wayshelf and it goes on their shelf as their own copy</small></span></button>'
+        + '<p class="small">Sharing by link, and books made together, need Wayshelf on a website with its own server; this one has none.</p>'
+        + '<button class="link" data-act="sheet-close">Cancel</button></div>';
+      s.hidden = false; return;
+    }
     var together = !first || fromAdviser(first) ? '' : first.collab ? (canEdit(first) ? '<a class="btn" href="#/invite/' + h(first.id) + '" style="width:100%">👥 Invite people to this shared book</a>' : '')
       : '<div class="together"><b>👥 Make it together</b><p class="small">Invite family and friends to read it, add their photos and stories, or help look after it. You approve what is added.</p>'
         + '<button class="btn" data-act="make-shared" data-id="' + h(first.id) + '" style="width:100%">Make it a shared book</button></div>';
@@ -5267,6 +5296,7 @@ if (!location.hash || location.hash === '#') {
   });
 } else { route(); myPassport().then(refreshAvatar); }            // the traveller's own picture in the corner, once the passport is read
 setTimeout(checkFeeds, 1500);
-setTimeout(function () { syncGuides(); }, 6000);              // the guides for trips under way or within a week, on Wi-Fi
+setTimeout(function () { syncGuides(); }, 6000);
+setTimeout(checkServer, 1500);                                   // is this copy hosted with its server? (news, flights, sharing)              // the guides for trips under way or within a week, on Wi-Fi
 setTimeout(function () { syncShared().then(function (n) { if (n && !/^#\/(edit|contribute|invite|review|join|get)/.test(location.hash)) { toast(n === 1 ? 'A shared book has been updated' : n + ' shared books have been updated'); route(); } }); }, 2500);
 window.addEventListener('online', function () { checkFeeds(); });

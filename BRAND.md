@@ -22,6 +22,12 @@ To publish a version of your own, give it another name and put your own images i
 The name is in `app/index.html`, `app/manifest.json`, `app/app.js` and the pages in `help/`. The `.wayshelf` file ending and the
 format names in `FORMAT.md` may stay, so that everyone's books keep opening.
 
+## The Tailorway mark
+
+`app/icons/tailorway.svg`, the Tailorway name and its pin-and-route symbol belong to Tailorway, which makes Wayshelf. They are
+not covered by the AGPL either. Keep them in an unmodified copy; in a version of your own, take out the credit (`credits()`
+in `app/app.js`) and the file, or ask us first.
+
 ## The holiday pictures
 
 The photographs, the diary words and the painted book covers in `docs/img/screen-memories.jpg`, `screen-book.jpg`,

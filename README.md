@@ -61,6 +61,11 @@ your own account or its free allowance, and nothing goes through anyone else.
 </p>
 <p align="center"><sub>A traveller's passport, its world map and badges, life's moments, and a trip on the map, with made-up people and trips. Map © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors.</sub></p>
 
+**Use it now, free:** open **[unixuser101.github.io/wayshelf](https://unixuser101.github.io/wayshelf/)** on your phone and add it to your home screen
+(iPhone: Share, Add to Home Screen; Android: the menu, Install app). Everything stays on your phone. This copy is on GitHub
+Pages, which has no server of its own, so sharing by link, books made together, the local news and live flight status are
+left out there: [host it yourself](#run-it) with PHP to have those too.
+
 **On an Android phone:** [download the app and see how to install it](docs/ANDROID.md). It opens the copy of Wayshelf that Ageless
 Explorers runs. It is an early version, and not in the Google Play store yet.
 
@@ -133,6 +138,10 @@ it). Sharing by link, books made together, the local news and live flight status
   and the camera go from the phone straight to Wikipedia and the AI services, with no part for the website.
 - The licence asks you to offer your users the source code of the version they are using. Put its address in `SOURCE_URL`
   in `app/app.js`, and a link appears at the foot of the app.
+- The app finds out by itself whether `share.php` answers. Where it does not (a plain host such as GitHub Pages), it
+  leaves out what needs the server and everything else works the same.
+- **GitHub Pages:** `.github/workflows/pages.yml` builds the app and publishes it each time `main` changes (Settings,
+  Pages, Source: GitHub Actions).
 - Put your own contact and privacy policy in `tools/build_help.py`. `docs/PRIVACY.md` says what the app sends and keeps, to
   help you write yours.
 
@@ -149,6 +158,19 @@ it). Sharing by link, books made together, the local news and live flight status
 - `tools/capture_new_screens.py`: the travel companion's screenshots, with made-up people and every service stood in for.
 
 A `.wayshelf` file holds someone's trips, photos and perhaps passport scans. Never attach a real one to an issue.
+
+## Made by Tailorway
+
+<img src="app/icons/tailorway.svg" width="48" align="left" alt="The Tailorway mark">
+
+Wayshelf is made by **Tailorway**, the travel platform for travel advisers. With Tailorway, an adviser's clients get their
+trips straight into their own Wayshelf: the itinerary, bookings, flights and documents, kept up to date by the adviser,
+alongside the client's own photos, diary and passport. Wayshelf itself is free for anyone, and always will be.
+
+Are you a travel adviser who would like this for your clients? Tailorway's own website is on its way; until then, open an
+issue on this repository and we will be in touch.
+
+<br clear="left">
 
 ## Licence
 

@@ -40,6 +40,7 @@ trip = {'id': 'pa', 'kind': 'trip', 'title': 'Panama', 'start': d(-1), 'end': d(
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'])
     ctx = b.new_context(viewport={'width': 360, 'height': 780}, device_scale_factor=2, is_mobile=True, has_touch=True, timezone_id='America/Panama', permissions=['microphone'])
+    ctx.route('**/share.php?a=ping', lambda r: r.fulfill(status=400, content_type='application/json', body='{"error": "no such thing"}'))   # hosted with its server
     ctx.route('https://en.wikipedia.org/**', lambda r: r.fulfill(json=GEO if 'geosearch' in r.request.url else DETAIL if 'pageids=' in r.request.url else INTRO, headers=CORS))
     ctx.route('https://query.wikidata.org/**', lambda r: r.fulfill(json={'results': {'bindings': [{'a': {'value': 'https://en.wikipedia.org/wiki/Panam%C3%A1_Viejo'}}]}} if '790' in r.request.url else {'results': {'bindings': []}}, headers=CORS))
     for host in ('https://upload.wikimedia.org/**', 'https://api.open-meteo.com/**', 'https://geocoding-api.open-meteo.com/**', 'https://photon.komoot.io/**', 'https://nominatim.openstreetmap.org/**'):

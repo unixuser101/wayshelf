@@ -1,0 +1,45 @@
+# Publishes Wayshelf (free) to GitHub Pages, https://unixuser101.github.io/wayshelf/, each time main changes.
+# GitHub Pages runs no PHP, so the server parts (news.php, flight.php, share.php, book.php) are left out: the app
+# notices and does not offer what needs them. Host app/ on a website with PHP (see README, "Host it yourself") for those.
+name: Publish to GitHub Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build (the version stamped in; help, collections and places made from their sources)
+        run: python build.py
+      - name: The site, without the server parts
+        run: |
+          mkdir site
+          cp -r dist/wayshelf/. site/
+          rm -f site/*.php
+          mkdir -p site/update && cp dist/wayshelf-update/index.html site/update/index.html
+          touch site/.nojekyll
+          echo "Version: $(grep -o "v=[0-9a-f]*" site/index.html | head -1)"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

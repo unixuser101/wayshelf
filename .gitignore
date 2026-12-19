@@ -31,3 +31,6 @@ secrets*
 Thumbs.db
 desktop.ini
 *.log
+
+# Screenshots the tests take
+tests/*.png

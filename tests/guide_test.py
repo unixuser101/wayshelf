@@ -56,6 +56,7 @@ trip = {'id': 'pa', 'kind': 'trip', 'title': 'Panama and Costa Rica', 'start': d
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     ctx = b.new_context(viewport={'width': 360, 'height': 780}, device_scale_factor=2, is_mobile=True, has_touch=True, timezone_id='America/Panama')
+    ctx.route('**/share.php?a=ping', lambda r: r.fulfill(status=400, content_type='application/json', body='{"error": "no such thing"}'))   # hosted with its server
     seen = {'wiki': [], 'claude': []}
     def wiki(r):
         u = r.request.url; seen['wiki'].append(u)
