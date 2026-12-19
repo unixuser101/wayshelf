@@ -1883,6 +1883,15 @@ function avatarHTML() {
     + (photo ? '<img src="' + h(photo) + '" alt="">' : initials ? '<span>' + h(initials) + '</span>' : '<span>📘</span>') + '</a>';
 }
 function refreshAvatar() { var a = $('#avatar'); if (a) a.outerHTML = avatarHTML(); }
+/* The edition: this copy's own few touches, from edition.js (loaded before this file). The free Wayshelf's is empty; an
+   edition for an adviser's clients (Tailorway's) sets its credits, the foot of a book's PDF, its address and its help:
+     credits     HTML in place of "Made by Tailorway", at the foot of More and Trips (the licence and source still follow)
+     pdfFooter   HTML added to the foot of a book's PDF
+     appUrl      this copy's address, where links to it should go (otherwise wherever it is opened)
+     sourceUrl   where its source code can be had (otherwise this repository)
+     help        {contact, site, privacy}: put over the help's own (help.json)
+   Everything else is the same code: the editions differ only in these. */
+var ED = (typeof window !== 'undefined' && window.WAYSHELF_EDITION) || {};
 /* The website's own helpers (news.php, flight.php, share.php, book.php) are there when Wayshelf is hosted with PHP. On a
    plain host, such as GitHub Pages, they are not: what needs them (local news, live flight status, sharing by link,
    shared books) is then not offered, and everything else works the same. Found out once a day, and noted. */
@@ -1903,8 +1912,8 @@ function checkServer() {
 /* Wayshelf is made by Tailorway, the travel platform for advisers: a light word of it, in More */
 var TAILORWAY_URL = 'https://github.com/unixuser101/wayshelf#made-by-tailorway';
 function credits() {
-  return '<p class="credits"><a class="tw-credit" href="' + h(TAILORWAY_URL) + '" target="_blank" rel="noopener"><img src="icons/tailorway.svg" alt="" width="20" height="20"> Made by <b>Tailorway</b></a>'
-    + '<br><span class="small">The travel platform for advisers: give your clients their trips in their own Wayshelf.</span>'
+  return '<p class="credits">' + (ED.credits || ('<a class="tw-credit" href="' + h(TAILORWAY_URL) + '" target="_blank" rel="noopener"><img src="icons/tailorway.svg" alt="" width="20" height="20"> Made by <b>Tailorway</b></a>'
+    + '<br><span class="small">The travel platform for advisers: give your clients their trips in their own Wayshelf.</span>'))
     + '<br>Wayshelf is free software, under the <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">GNU AGPL</a>'
     + (SOURCE_URL ? ' · <a href="' + h(SOURCE_URL) + '" target="_blank" rel="noopener">Source code</a>' : '') + '</p>';
 }
@@ -2070,9 +2079,9 @@ function occasionsView() {
 var STAGE_COLOUR = { away: '#008F9B', coming: '#0B2D4A', planning: '#4ECAC4', memories: '#DAA94D', life: '#9B6FA8' };
 /* ---------- invite family and friends: the app's own link, with a word from the traveller, by the phone's share
    sheet, WhatsApp, email or a copied link, or a QR code to scan across the table (vendor/qrcode.js, MIT) ---------- */
-var APP_URL = location.origin + location.pathname.replace(/[^/]*$/, '');          // wherever this copy is hosted
+var APP_URL = ED.appUrl || (location.origin + location.pathname.replace(/[^/]*$/, ''));     // wherever this copy is hosted
 // where this copy's source code can be had: whoever hosts Wayshelf for others must offer it (GNU AGPL, section 13)
-var SOURCE_URL = 'https://github.com/unixuser101/wayshelf';
+var SOURCE_URL = ED.sourceUrl !== undefined ? ED.sourceUrl : 'https://github.com/unixuser101/wayshelf';
 function inviteCard(words) {
   return '<a class="docs invite" href="#" data-act="invite-app"><span class="big">💌</span><span><h3>Invite family and friends</h3><p>'
     + h(words || 'Share Wayshelf: free, for everyone\'s trips and life\'s moments, with their own traveller\'s passport.') + '</p></span><span class="go">Invite ›</span></a>';
@@ -3732,7 +3741,7 @@ function bookView(id, jump) {
       + (nav.length > 1 ? '<nav class="secnav">' + nav.map(function (n) { return '<a href="#' + n[0] + '">' + h(n[1]) + '</a>'; }).join('') + '</nav>' : '')
       + '<div class="wx" hidden id="bookwx"></div></div></div></header><main class="book-main">' + sec.join('') + '</main>' + backHtml
       + '<footer class="bookfoot">' + (brand ? 'Prepared by ' + h(brand.name || 'your adviser') + (fromAdviser(t) && t.source.synced ? ' · updated ' + h(new Date(t.source.synced).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })) : '') + '<br>' : '')
-      + 'Kept on this phone by Wayshelf</footer>', function () {
+      + 'Kept on this phone by Wayshelf' + (ED.pdfFooter ? ' · ' + ED.pdfFooter : '') + '</footer>', function () {
       window.scrollTo(0, 0);
       countWaiting(t);
       if (t.kind !== 'event' && st !== 'memories') guidesSection(t).then(function (html) { var m = $('.book-main'); if (html && m && !$('#guides')) { var d = $('#days') || $('#journey'); if (d) d.insertAdjacentHTML('afterend', html); else m.insertAdjacentHTML('afterbegin', html); } });
@@ -3950,14 +3959,19 @@ function docsView() {
 var HELP = null;
 function helpData() {
   if (HELP) return Promise.resolve(HELP);
-  return fetch('help.json?v=' + BUILD).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) { HELP = d && d.topics ? d : null; return HELP; }, function () { return null; });
+  return fetch('help.json?v=' + BUILD).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+    HELP = d && d.topics ? d : null;
+    if (HELP && ED.help) Object.keys(ED.help).forEach(function (k) { HELP[k] = ED.help[k]; });      // the edition's contact and site
+    return HELP;
+  }, function () { return null; });
 }
 function helpView(id) {
   return helpData().then(function (d) {
     if (!d) { show(brandbar() + '<main class="editor help"><h1 class="page-title">Help</h1><p>The help could not be opened just now. Try again with a signal.</p></main>', function () { tabbar('more'); }); return; }
     var t = id && d.topics.filter(function (x) { return x.id === id; })[0];
     var foot = '<div class="card help-foot">' + (!d.contact ? '' : '<p><b>Still stuck?</b> Email <a href="mailto:' + h(d.contact) + '">' + h(d.contact) + '</a> and say what you were trying to do and what happened.</p>')
-      + (d.privacy ? '<p class="small"><a href="' + h(d.privacy) + '" target="_blank" rel="noopener">Privacy policy</a>.</p>' : '') + '</div>';
+      + (d.site ? '<p class="small">The same help is on <a href="' + h(d.site) + 'help/index.html" target="_blank" rel="noopener">the Wayshelf website</a>, with pictures.</p>' : '')
+      + ((d.privacy || d.site) ? '<p class="small"><a href="' + h(d.privacy || (d.site + 'privacy.html')) + '" target="_blank" rel="noopener">Privacy policy</a>.</p>' : '') + '</div>';
     if (t) {
       show(brandbar() + '<main class="editor help"><p class="small"><a href="#/help">‹ Help</a></p><h1 class="page-title">' + t.icon + ' ' + h(t.title) + '</h1>'
         + (t.lead ? '<p class="page-lead">' + t.lead + '</p>' : '') + '<article class="prose help-prose">' + t.html + '</article>' + foot + '</main>', function () { tabbar('more'); window.scrollTo(0, 0); });

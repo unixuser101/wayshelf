@@ -140,6 +140,8 @@ it). Sharing by link, books made together, the local news and live flight status
   in `app/app.js`, and a link appears at the foot of the app.
 - The app finds out by itself whether `share.php` answers. Where it does not (a plain host such as GitHub Pages), it
   leaves out what needs the server and everything else works the same.
+- **Your own edition** (for example for an adviser's clients): put your credits, address and help contact in
+  `app/edition.js` (it says how). Everything else stays the shared code, so your copy picks up each new Wayshelf as it is.
 - **GitHub Pages:** `.github/workflows/pages.yml` builds the app and publishes it each time `main` changes (Settings,
   Pages, Source: GitHub Actions).
 - Put your own contact and privacy policy in `tools/build_help.py`. `docs/PRIVACY.md` says what the app sends and keeps, to

@@ -4,7 +4,7 @@ var CACHE = 'wayshelf-__BUILD__';
 // app.css and app.js carry the version in their address (index.html asks for them so), which the website's CDN has
 // never kept, so a new version is always the new files
 var SHELL = ['./', 'index.html', 'app.css?v=__BUILD__', 'app.js?v=__BUILD__','manifest.json', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
-  'icons/favicon-48.png', 'icons/tailorway.svg', 'icons/symbol-480.png', 'fonts/Montserrat-latin.woff2', 'fonts/OpenSans-latin.woff2',
+  'icons/favicon-48.png', 'icons/tailorway.svg', 'edition.js', 'icons/symbol-480.png', 'fonts/Montserrat-latin.woff2', 'fonts/OpenSans-latin.woff2',
   'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/qrcode.js', 'heritage.json?v=__BUILD__', 'world.json?v=__BUILD__', 'places.json?v=__BUILD__', 'help.json?v=__BUILD__', 'collections.json?v=__BUILD__'];
 
 self.addEventListener('install', function (ev) {
